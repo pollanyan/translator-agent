@@ -818,17 +818,36 @@ dialog.svc-editor .svc-free-rich-row {
   align-items: center;
 }
 
-/* 底部统一动作条（用户要求 2：只有一套取消 / 保存） */
+/* 底部统一动作条（用户要求 2：只有一套取消 / 保存）
+ *
+ * 2026-12-31（F-386 检视修复）：这里是抽屉内**唯一的滚动容器**
+ * （`.settings-v2-drawer-body { overflow:auto }`），原来的 `position:sticky`
+ * 粘附在长滚动内容里，滚动时配置内容会从底栏下方穿过去，且错误提示
+ * `#b-error`/`#c-error` 在滚动内容底部、被固定底栏遮住。
+ * 改为 flex-column 布局：body 不滚动，表单区 `.svc-editor-scroll` 独立滚动，
+ * 底栏作为 flex 末项占据固定区域，永不覆盖内容。
+ */
+dialog.svc-editor.settings-v2-drawer .settings-v2-drawer-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog.svc-editor .svc-editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 dialog.svc-editor .svc-editor-actions {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 1;
+  flex: 0 0 auto;
   display: flex;
   gap: 10px;
   justify-content: flex-end;
   align-items: center;
-  margin-top: 16px;
-  padding: 14px 0 4px;
+  margin-top: 0;
+  padding: 12px 0 4px;
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
@@ -849,53 +868,40 @@ dialog.svc-editor .field-with-action .field-action-status:empty {
   display: none;
 }
 
-/* 模型目录行的动作列（用户要求 9：删除前加「设为默认」） */
-dialog.svc-editor .model-actions {
+/* 2026-12-31（F-386）：「保存」内含测速，提示与失败原因都在「取消」左侧 */
+dialog.svc-editor .svc-editor-save-feedback {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  align-self: center;
 }
-
-dialog.svc-editor .model-actions .model-default[aria-pressed='true'] {
-  border-color: var(--brand);
-  color: var(--brand);
+dialog.svc-editor .svc-editor-save-feedback .error {
+  margin: 0;
+  max-width: 100%;
 }
-
-/* 「+ 添加模型提供商」入口（DeepSeek 风格第一态 → 第二态） */
-.svc-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  margin-top: 12px;
-  padding: 13px 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: transparent;
+dialog.svc-editor .svc-editor-save-status {
+  flex: 0 1 auto;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
   color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
+  align-self: center;
 }
 
-.svc-add:hover {
-  border-color: var(--brand);
-  color: var(--brand);
+dialog.svc-editor .svc-editor-save-status:empty {
+  display: none;
 }
 
-/* 底部统一动作条（用户要求 2：只有一套取消 / 保存） */
-dialog.svc-editor .svc-editor-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-  align-items: center;
-  margin-top: 16px;
-  padding: 14px 0 4px;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+dialog.svc-editor .svc-editor-save-status.error {
+  color: var(--danger);
 }
 
 /* 模型目录行的动作列（用户要求 9：删除前加「设为默认」） */

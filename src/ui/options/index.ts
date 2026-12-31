@@ -1184,23 +1184,33 @@ async function saveBuiltin(): Promise<boolean> {
  * 用当前场景服务发一条最小翻译请求，成功显示「服务可用，译文示例：…」+ 时延，
  * 失败显示错误信息。`inherit` 表示跟随网页翻译 ⇒ 用当前默认服务测。
  */
-async function verifySceneService(serviceId: string, status: HTMLElement | null): Promise<void> {
+async function verifySceneService(
+  serviceId: string,
+  status: HTMLElement | null,
+  button?: HTMLElement | null,
+): Promise<void> {
   const target = serviceId === 'inherit' ? currentTranslationService : serviceId
+  setTestButtonBusy(button, true)
   if (status) {
     status.dataset.state = 'busy'
     status.textContent = t('ui_49562bf1')
   }
-  const response = await send<{ sample: string; latencyMs?: number }>({
-    type: 'service:test',
-    payload: { serviceId: target },
-  })
-  if (!status) return
-  if (response.ok) {
-    status.dataset.state = 'success'
-    status.textContent = t('ui_8311c7af', String(response.data.latencyMs ?? 0))
-  } else {
-    status.dataset.state = 'error'
-    status.textContent = response.error.message
+  try {
+    const response = await send<{ sample: string; latencyMs?: number }>({
+      type: 'service:test',
+      payload: { serviceId: target },
+    })
+    if (!status) return
+    if (response.ok) {
+      status.dataset.state = 'success'
+      status.textContent = t('ui_8311c7af', String(response.data.latencyMs ?? 0))
+    } else {
+      status.dataset.state = 'error'
+      // ALLOWED-RAW-ERROR: 场景测速是用户主动查询类操作（service:test），需显示失败原因。
+      status.textContent = response.error.message
+    }
+  } finally {
+    setTestButtonBusy(button, false)
   }
 }
 
@@ -1283,12 +1293,62 @@ function currentFormOverride(serviceId: string): {
 }
 
 /**
- * 保存前的测速：成功时测速提示只记入状态（返回主界面后显示到对应行），
- * 失败时把错误显示到配置抽屉的错误区（2026-12-16 用户要求）。
+ * 统一「测速 / 保存（内含测速）」按钮的加载态（F-386）。
+ *
+ * 慢上游响应时按钮必须可见地忙：转圈 + 「测试中…」+ `aria-busy` + `progress` 光标，
+ * 并禁用重复点击；`finally` 恢复原文字与可用态。所有入口共用同一实现，
+ * 避免只修被点名的那一个按钮。
+ */
+interface BusyButtonState {
+  text: string
+  title: string
+  disabled: boolean
+}
+
+const busyButtonStates = new WeakMap<HTMLElement, BusyButtonState>()
+
+function setTestButtonBusy(
+  button: (HTMLElement & { disabled?: boolean }) | null | undefined,
+  busy: boolean,
+): void {
+  if (!button) return
+  if (busy) {
+    if (!busyButtonStates.has(button)) {
+      busyButtonStates.set(button, {
+        text: button.textContent ?? '',
+        title: button.title ?? '',
+        disabled: button.disabled === true,
+      })
+    }
+    button.dataset.testing = 'true'
+    button.setAttribute('aria-busy', 'true')
+    button.disabled = true
+    button.textContent = t('ui_49562bf1')
+  } else {
+    const original = busyButtonStates.get(button)
+    delete button.dataset.testing
+    button.removeAttribute('aria-busy')
+    if (original) {
+      button.textContent = original.text
+      button.title = original.title
+      button.disabled = original.disabled
+      busyButtonStates.delete(button)
+    }
+  }
+}
+
+/**
+ * 保存前的测速（F-386）：
+ * - 按钮转圈 + 「测试中…」+ `aria-busy` + `progress` 光标；
+ * - **提示显示在「取消」按钮左侧**的 `#b-save-status` / `#c-save-status`
+ *   （用户 2026-12-31 明确要求，不再写到「测速」按钮旁）；
+ * - 成功/失败/异常后清掉该提示，失败原因留在 `#b-error` / `#c-error`。
  */
 async function testBeforeSave(
   serviceId: string,
   errorEl: HTMLElement,
+  button: HTMLElement | null,
+  saveStatusEl: HTMLElement | null,
   override: {
     apiUrl?: string
     apiProtocol?: string
@@ -1298,14 +1358,28 @@ async function testBeforeSave(
     models?: { modelId: string }[]
   },
 ): Promise<boolean> {
-  const probe = document.createElement('span')
-  const passed = await testService(serviceId, probe, undefined, undefined, override)
-  if (!passed) {
-    errorEl.textContent = probe.textContent ?? ''
-    return false
+  setTestButtonBusy(button, true)
+  if (saveStatusEl) {
+    saveStatusEl.textContent = t('ui_49562bf1')
+    saveStatusEl.classList.remove('error')
   }
   errorEl.textContent = ''
-  return true
+  const probe = document.createElement('span')
+  let passed = false
+  try {
+    passed = await testService(serviceId, probe, undefined, undefined, override)
+    if (!passed) {
+      errorEl.textContent = probe.textContent ?? ''
+    }
+    return passed
+  } finally {
+    // 返回主界面后结果落到对应行；保存区提示只负责「测试中…」的在途反馈。
+    if (saveStatusEl) {
+      saveStatusEl.textContent = ''
+      saveStatusEl.classList.remove('error')
+    }
+    setTestButtonBusy(button, false)
+  }
 }
 
 async function testService(
@@ -1330,7 +1404,10 @@ async function testService(
     /** ⚠️ 2026-12-12（F-360）：模型目录（新建态尚未落盘 ⇒ 必须随表单带上）。 */
     models?: { modelId: string }[]
   },
+  /** 触发本次测速的按钮（F-386：慢响应时显示转圈 / 测试中… / progress 光标）。 */
+  button?: HTMLElement | null,
 ): Promise<boolean> {
+  setTestButtonBusy(button, true)
   if (status) {
     status.textContent = t('ui_49562bf1')
     status.classList.remove('error')
@@ -1339,10 +1416,19 @@ async function testService(
     latency.dataset.state = 'busy'
     latency.textContent = t('ui_49562bf1')
   }
-  const response = await send<{ sample: string; latencyMs?: number }>({
-    type: 'service:test',
-    payload: { serviceId, ...(formOverride ? { override: formOverride } : {}) },
-  })
+  let response:
+    | { ok: true; data: { sample: string; latencyMs?: number } }
+    | { ok: false; error: { code: string; message: string } }
+  try {
+    response = await send<{ sample: string; latencyMs?: number }>({
+      type: 'service:test',
+      payload: { serviceId, ...(formOverride ? { override: formOverride } : {}) },
+    })
+  } catch (error) {
+    setTestButtonBusy(button, false)
+    throw error
+  }
+  setTestButtonBusy(button, false)
   if (response.ok) {
     // 2026-12-16 用户要求：所有测速成功提示统一为「你好世界 {时延} ms」，
     // 不随各服务真实返回的译文示例变化（不同引擎译文可能带逗号/空格差异）。
@@ -1369,6 +1455,7 @@ async function testService(
     return true
   } else {
     if (status) {
+      // ALLOWED-RAW-ERROR: 测速失败要让用户知道**原因**（如「密钥无效」）。
       status.textContent = response.error.message
       status.classList.add('error')
     }
@@ -1849,7 +1936,10 @@ function renderServiceList(currentService: string): void {
       test.type = 'button'
       test.className = 'settings-v2-action settings-v2-action--compact'
       test.textContent = t('ui_c4d8f7a3')
-      test.addEventListener('click', () => void testService(row.id, null, latency, dot))
+      test.addEventListener(
+        'click',
+        () => void testService(row.id, null, latency, dot, undefined, test),
+      )
       actions.appendChild(test)
 
       // 可见性开关（原版 `.settings-v2-service-visibility`：关闭后该服务
@@ -4717,14 +4807,14 @@ async function refreshTermsBuiltinCatalog(): Promise<void> {
  */
 async function testAllServices(): Promise<void> {
   const button = document.getElementById('svc-test-all') as HTMLButtonElement | null
-  if (button) button.disabled = true
+  setTestButtonBusy(button, true)
   try {
     for (const service of configuredServices) {
       await testService(service.id, null)
       renderServiceList(currentTranslationService)
     }
   } finally {
-    if (button) button.disabled = false
+    setTestButtonBusy(button, false)
   }
 }
 
@@ -5076,7 +5166,8 @@ function openServiceEditor(row: ServiceRow): void {
       verify.hidden = false
       // 2026-12-16 用户要求：测速提示就近显示在「测速」按钮左侧（抽屉内），
       // 不再写到主界面服务列表的 `svcStatus`。
-      verify.onclick = () => void testService(row.id, verifyStatus, undefined, undefined, undefined)
+      verify.onclick = () =>
+        void testService(row.id, verifyStatus, undefined, undefined, undefined, verify)
     }
     const rich = document.getElementById('free-rich') as HTMLInputElement | null
     if (rich) {
@@ -11429,9 +11520,15 @@ function bindEvents(): void {
       if (!validation.ok) return
       // ② 测速（用表单当前值）。
       const serviceId = currentEntry().id
-      const passed = await testBeforeSave(serviceId, bError, {
-        ...(currentFormOverride(serviceId) ?? {}),
-      })
+      const passed = await testBeforeSave(
+        serviceId,
+        bError,
+        el<HTMLButtonElement>('b-save'),
+        document.getElementById('b-save-status'),
+        {
+          ...(currentFormOverride(serviceId) ?? {}),
+        },
+      )
       if (!passed) return
       // ③ 测通了才落盘。
       const ok = await saveBuiltin()
@@ -11612,9 +11709,16 @@ function bindEvents(): void {
   //   否则用户刚填的东西不生效（F-327 的口径，目录分支此前漏了）。
   bTest.addEventListener('click', () => {
     const id = currentEntry().id
-    void testService(id, bTestStatus, undefined, undefined, {
-      ...(currentFormOverride(id) ?? {}),
-    })
+    void testService(
+      id,
+      bTestStatus,
+      undefined,
+      undefined,
+      {
+        ...(currentFormOverride(id) ?? {}),
+      },
+      bTest,
+    )
   })
 
   el<HTMLButtonElement>('c-add').addEventListener('click', () => addModelRow(cModels))
@@ -11631,13 +11735,20 @@ function bindEvents(): void {
       const validation = validateCustomForm()
       if (!validation.ok) return
       const id = validation.providerId
-      await testService(id, cTestStatus, undefined, undefined, {
-        apiUrl: validation.apiUrl,
-        apiProtocol: cProtocol.value,
-        ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
-        models: validation.models.map((m) => ({ modelId: m.modelId })),
-        ...(validation.defaultModelId ? { model: validation.defaultModelId } : {}),
-      })
+      await testService(
+        id,
+        cTestStatus,
+        undefined,
+        undefined,
+        {
+          apiUrl: validation.apiUrl,
+          apiProtocol: cProtocol.value,
+          ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
+          models: validation.models.map((m) => ({ modelId: m.modelId })),
+          ...(validation.defaultModelId ? { model: validation.defaultModelId } : {}),
+        },
+        el<HTMLButtonElement>('c-test'),
+      )
     })()
   })
   el<HTMLButtonElement>('c-fetch').addEventListener(
@@ -11669,13 +11780,19 @@ function bindEvents(): void {
       if (!validation.ok) return
       // ② 测速（用表单当前值；新建态用 providerId 当服务 id）。
       const serviceId = validation.providerId
-      const passed = await testBeforeSave(serviceId, cError, {
-        apiUrl: validation.apiUrl,
-        apiProtocol: cProtocol.value,
-        ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
-        models: validation.models.map((m) => ({ modelId: m.modelId })),
-        ...(validation.defaultModelId ? { model: validation.defaultModelId } : {}),
-      })
+      const passed = await testBeforeSave(
+        serviceId,
+        cError,
+        cSubmit,
+        document.getElementById('c-save-status'),
+        {
+          apiUrl: validation.apiUrl,
+          apiProtocol: cProtocol.value,
+          ...(cKey.value.trim() ? { apiKey: cKey.value.trim() } : {}),
+          models: validation.models.map((m) => ({ modelId: m.modelId })),
+          ...(validation.defaultModelId ? { model: validation.defaultModelId } : {}),
+        },
+      )
       if (!passed) return
       // ③ 测通了才落盘（`submitCustom()` 内部再校验一次 ⇒ 幂等）。
       const id = await submitCustom()
@@ -12069,7 +12186,7 @@ function bindEvents(): void {
         .closest('.settings-v2-service-test-group')
         ?.querySelector<HTMLElement>('.settings-v2-service-verification')
       const serviceId = select?.value ?? 'inherit'
-      void verifySceneService(serviceId, status ?? null)
+      void verifySceneService(serviceId, status ?? null, btn)
     })
   }
   document.getElementById('sel-save')?.addEventListener('click', () => void saveSelectionSettings())

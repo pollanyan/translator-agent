@@ -1297,6 +1297,55 @@ body.settings-v2-body .settings-v2-section .card-body {
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+/* F-386 · 测速 / 保存（内含测速）按钮的加载态：慢上游时给出可见反馈，
+   防止「像僵死一样」。按钮文字由 JS 改为「测试中…」，CSS 只负责转圈与光标。 */
+.settings-v2-action[data-testing='true'],
+#b-save[data-testing='true'],
+#c-submit[data-testing='true'],
+.field-action[data-testing='true'],
+.service-setting-verify-button[data-testing='true'],
+.settings-v2-service-verify-button[data-testing='true'] {
+  cursor: progress;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.settings-v2-action[data-testing='true']::before,
+#b-save[data-testing='true']::before,
+#c-submit[data-testing='true']::before,
+.field-action[data-testing='true']::before,
+.service-setting-verify-button[data-testing='true']::before,
+.settings-v2-service-verify-button[data-testing='true']::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  box-sizing: border-box;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: settings-v2-test-spin 0.7s linear infinite;
+}
+@keyframes settings-v2-test-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-v2-action[data-testing='true']::before,
+  #b-save[data-testing='true']::before,
+  #c-submit[data-testing='true']::before,
+  .field-action[data-testing='true']::before,
+  .service-setting-verify-button[data-testing='true']::before,
+  .settings-v2-service-verify-button[data-testing='true']::before {
+    animation: none;
+  }
+}
 .settings-v2-action--primary {
   color: #fff;
   background: #ec4c8c;

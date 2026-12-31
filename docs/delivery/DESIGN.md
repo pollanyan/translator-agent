@@ -5391,4 +5391,4 @@ B 段表格必须给出判定列且判定值有实质理由；原版读取必须
 - `tests/background/service-rich-translate.test.ts` 新增 3 例（F-384 续）：
   自定义提供商出厂双语/仅译文都走 HTML 形态、用户关闭富文本则两模式都关、
   目录提供商 deepseek 保持双语关/仅译文开。
-- `npm run check` 3312/3312 全通过。
+- `npm run check` 3317/3317 全通过。

@@ -1052,78 +1052,82 @@
                     </button>
                   </header>
                   <div class="settings-v2-drawer-body settings-v2-service-editor-body">
-                    <!--
+                    <div class="svc-editor-scroll">
+                      <!--
                       服务头部（原版 `.service-setting-header`）：
                       图标 + 服务名 + 右侧动作组（测试服务 / 恢复为默认设置 / 删除）。
                       ⚠️ 服务名与描述**在正文里**（原版抽屉标题恒为「翻译服务配置」）。
                     -->
-                    <div class="service-setting-drawer-heading">
-                      <div class="service-setting-header">
-                        <div class="service-setting-identity">
-                          <img id="svc-editor-icon" alt="" width="48" height="48" hidden />
-                          <h3 id="svc-editor-name"></h3>
-                        </div>
-                        <div class="service-setting-footer">
-                          <!-- 2026-12-16 用户要求：免费引擎测速提示就近显示在「测速」按钮左侧 -->
-                          <span
-                            class="hint service-setting-verify-status"
-                            id="svc-editor-verify-status"
-                            role="status"
-                            aria-live="polite"
-                          ></span>
-                          <!--
+                      <div class="service-setting-drawer-heading">
+                        <div class="service-setting-header">
+                          <div class="service-setting-identity">
+                            <img id="svc-editor-icon" alt="" width="48" height="48" hidden />
+                            <h3 id="svc-editor-name"></h3>
+                          </div>
+                          <div class="service-setting-footer">
+                            <!-- 2026-12-16 用户要求：免费引擎测速提示就近显示在「测速」按钮左侧 -->
+                            <span
+                              class="hint service-setting-verify-status"
+                              id="svc-editor-verify-status"
+                              role="status"
+                              aria-live="polite"
+                            ></span>
+                            <!--
                             ⚠️ 2026-12-08（F-325）：原版服务详情页头部自带「测速」
                             （`BSt()` `options_v2/entry.js:3890242` 的
                             `service-setting-verify-button`）⇒ 免费引擎（无字段区）与
                             目录提供商都能在这里直接测。只在弹窗打开期间显示。
                           -->
-                          <button
-                            type="button"
-                            class="settings-v2-action settings-v2-action--neutral settings-v2-action--compact service-setting-verify-button"
-                            id="svc-editor-verify"
-                            data-i18n="ui_c4d8f7a3"
-                            hidden
-                          >
-                            测速
-                          </button>
+                            <button
+                              type="button"
+                              class="settings-v2-action settings-v2-action--neutral settings-v2-action--compact service-setting-verify-button"
+                              id="svc-editor-verify"
+                              data-i18n="ui_c4d8f7a3"
+                              hidden
+                            >
+                              测速
+                            </button>
+                          </div>
                         </div>
+                        <div
+                          class="service-setting-header-introduction"
+                          id="svc-editor-intro"
+                        ></div>
                       </div>
-                      <div class="service-setting-header-introduction" id="svc-editor-intro"></div>
-                    </div>
-                    <div
-                      class="tabs"
-                      role="tablist"
-                      aria-label="翻译服务配置方式"
-                      data-i18n-aria-label="ui_4b72312a"
-                    >
-                      <button
-                        type="button"
-                        class="tab active"
-                        role="tab"
-                        id="tab-catalog"
-                        aria-controls="pane-catalog"
-                        aria-selected="true"
-                        data-panel="pane-catalog"
-                        data-i18n="ui_86471f54"
+                      <div
+                        class="tabs"
+                        role="tablist"
+                        aria-label="翻译服务配置方式"
+                        data-i18n-aria-label="ui_4b72312a"
                       >
-                        第三方模型提供商
-                      </button>
-                      <button
-                        type="button"
-                        class="tab"
-                        role="tab"
-                        id="tab-custom"
-                        aria-controls="pane-custom"
-                        aria-selected="false"
-                        tabindex="-1"
-                        data-panel="pane-custom"
-                        data-i18n="ui_d7e8330a"
-                      >
-                        自定义模型 API
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          class="tab active"
+                          role="tab"
+                          id="tab-catalog"
+                          aria-controls="pane-catalog"
+                          aria-selected="true"
+                          data-panel="pane-catalog"
+                          data-i18n="ui_86471f54"
+                        >
+                          第三方模型提供商
+                        </button>
+                        <button
+                          type="button"
+                          class="tab"
+                          role="tab"
+                          id="tab-custom"
+                          aria-controls="pane-custom"
+                          aria-selected="false"
+                          tabindex="-1"
+                          data-panel="pane-custom"
+                          data-i18n="ui_d7e8330a"
+                        >
+                          自定义模型 API
+                        </button>
+                      </div>
 
-                    <!--
+                      <!--
                 Tab 一：第三方模型提供商（SPEC §4.1）
 
                 2026-11-29（用户 9 项要求）：
@@ -1145,89 +1149,390 @@
                 ⑧ 删除末尾「已创建的提供商」列表（与「翻译服务」分区重复）；
                 ⑨ 模型目录每行加「设为默认」（默认模型用于翻译，其余仅列出）。
               -->
-                    <div
-                      class="panel active"
-                      id="pane-catalog"
-                      role="tabpanel"
-                      aria-labelledby="tab-catalog"
-                      tabindex="0"
-                    >
-                      <div class="row">
-                        <label for="b-provider" data-i18n="ui_219c099b">提供商</label>
-                        <div class="field"><select id="b-provider"></select></div>
-                        <div class="hint" id="b-region-hint" role="status" aria-live="polite"></div>
-                      </div>
-                      <div class="row">
-                        <label for="b-name" data-i18n="ui_75ae6a8a">显示名称</label>
-                        <div class="field"><input type="text" id="b-name" /></div>
-                        <div class="hint" data-i18n="ui_1c2d4e5f">
-                          翻译服务列表中显示的名称；留空则用提供商名称
-                        </div>
-                      </div>
-                      <div class="row">
-                        <label for="b-key" data-i18n="ui_5df1d83e">API 密钥</label>
-                        <div class="field field-with-action">
-                          <input
-                            type="password"
-                            id="b-key"
-                            autocomplete="new-password"
-                            aria-describedby="b-env-hint b-credential-hint"
-                          />
-                          <span
-                            class="hint field-action-status"
-                            id="b-test-status"
+                      <div
+                        class="panel active"
+                        id="pane-catalog"
+                        role="tabpanel"
+                        aria-labelledby="tab-catalog"
+                        tabindex="0"
+                      >
+                        <div class="row">
+                          <label for="b-provider" data-i18n="ui_219c099b">提供商</label>
+                          <div class="field"><select id="b-provider"></select></div>
+                          <div
+                            class="hint"
+                            id="b-region-hint"
                             role="status"
                             aria-live="polite"
-                          ></span>
-                          <button
-                            type="button"
-                            class="field-action"
-                            id="b-test"
-                            data-i18n="ui_c4d8f7a3"
-                          >
-                            测速
-                          </button>
+                          ></div>
                         </div>
-                      </div>
-                      <div class="hint" id="b-env-hint" role="status" aria-live="polite"></div>
-                      <div class="ok" id="b-credential-hint" role="status" aria-live="polite"></div>
+                        <div class="row">
+                          <label for="b-name" data-i18n="ui_75ae6a8a">显示名称</label>
+                          <div class="field"><input type="text" id="b-name" /></div>
+                          <div class="hint" data-i18n="ui_1c2d4e5f">
+                            翻译服务列表中显示的名称；留空则用提供商名称
+                          </div>
+                        </div>
+                        <div class="row">
+                          <label for="b-key" data-i18n="ui_5df1d83e">API 密钥</label>
+                          <div class="field field-with-action">
+                            <input
+                              type="password"
+                              id="b-key"
+                              autocomplete="new-password"
+                              aria-describedby="b-env-hint b-credential-hint"
+                            />
+                            <span
+                              class="hint field-action-status"
+                              id="b-test-status"
+                              role="status"
+                              aria-live="polite"
+                            ></span>
+                            <button
+                              type="button"
+                              class="field-action"
+                              id="b-test"
+                              data-i18n="ui_c4d8f7a3"
+                            >
+                              测速
+                            </button>
+                          </div>
+                        </div>
+                        <div class="hint" id="b-env-hint" role="status" aria-live="polite"></div>
+                        <div
+                          class="ok"
+                          id="b-credential-hint"
+                          role="status"
+                          aria-live="polite"
+                        ></div>
 
-                      <details id="b-advanced">
-                        <summary data-i18n="ui_5a9c5336">自定义设置</summary>
-                        <div class="svc-flat">
-                          <div class="row">
-                            <label for="b-url" data-i18n="ui_acd8a504">API 地址</label>
-                            <div class="field">
-                              <input type="text" id="b-url" aria-describedby="b-url-hint" />
+                        <details id="b-advanced">
+                          <summary data-i18n="ui_5a9c5336">自定义设置</summary>
+                          <div class="svc-flat">
+                            <div class="row">
+                              <label for="b-url" data-i18n="ui_acd8a504">API 地址</label>
+                              <div class="field">
+                                <input type="text" id="b-url" aria-describedby="b-url-hint" />
+                              </div>
+                            </div>
+                            <div
+                              class="hint"
+                              id="b-url-hint"
+                              role="status"
+                              aria-live="polite"
+                            ></div>
+                            <div class="row">
+                              <label for="b-protocol" data-i18n="ui_d54ca768">API 协议</label>
+                              <div class="field"><select id="b-protocol"></select></div>
+                            </div>
+
+                            <h3 data-i18n="ui_ea8269c8">模型目录</h3>
+                            <div class="toolbar">
+                              <button type="button" id="b-restore" data-i18n="ui_19762f92">
+                                恢复默认模型
+                              </button>
+                              <button type="button" id="b-fetch" data-i18n="ui_443a5259">
+                                获取可用模型
+                              </button>
+                              <button type="button" id="b-add" data-i18n="ui_532a64e1">
+                                添加模型
+                              </button>
+                              <span
+                                class="hint"
+                                id="b-models-hint"
+                                role="status"
+                                aria-live="polite"
+                              ></span>
+                            </div>
+                            <table
+                              aria-label="第三方提供商模型清单"
+                              data-i18n-aria-label="ui_c379af4e"
+                            >
+                              <thead>
+                                <tr>
+                                  <th scope="col" style="width: 42%" data-i18n="ui_2b7c96b2">
+                                    模型 ID
+                                  </th>
+                                  <th scope="col" style="width: 34%" data-i18n="ui_75ae6a8a">
+                                    显示名称
+                                  </th>
+                                  <th scope="col" style="width: 24%" data-i18n="ui_f3ea6d34">
+                                    操作
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody id="b-models"></tbody>
+                            </table>
+                          </div>
+                        </details>
+
+                        <details class="ai-settings-block" id="b-ai-settings">
+                          <summary data-i18n="ui_f2b2c92e">翻译通用设置</summary>
+                          <div class="ai-settings-body">
+                            <!--
+                      ⚠️ 2026-12-13：恢复「AI 专家」下拉。
+                      原版 `options_v2/dt.js`（`assistantId` 字段）在**装了专家**时
+                      渲染 select：通用（common）/ 自动（auto，专家 >1 时才有）/
+                      每个已安装专家 / 更多 AI 专家（跳 `#ai`）。
+                      后台确实消费它（`background/index.ts` 的专家投影：
+                      `assistantId !== 'common'` ⇒ 命中专家 ⇒ 覆盖提示词与 aiBatch），
+                      此前「当前版本未启用」的说明与实际能力不符。
+                    -->
+                            <div class="row">
+                              <label for="a-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
+                              <div class="field">
+                                <select id="a-assistant"></select>
+                              </div>
+                              <div class="hint" data-i18n="ui_a1b2c3d5">
+                                选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置
+                              </div>
+                            </div>
+                            <div class="row">
+                              <label for="a-rate" data-i18n="ui_46f34c6b">每秒最大请求数</label>
+                              <div class="field">
+                                <input
+                                  type="number"
+                                  id="a-rate"
+                                  min="0.1"
+                                  step="0.1"
+                                  placeholder="10"
+                                />
+                              </div>
+                              <div class="hint" data-i18n="ui_230947ab">
+                                数值越小请求越频繁，过高可能被限流
+                              </div>
+                            </div>
+                            <div class="row">
+                              <label for="a-concurrency" data-i18n="ui_ad9cc268">并发数</label>
+                              <div class="field">
+                                <input
+                                  type="number"
+                                  id="a-concurrency"
+                                  min="1"
+                                  step="1"
+                                  placeholder="200"
+                                />
+                              </div>
+                              <div class="hint" data-i18n="ui_f7d8ebe1">
+                                此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）
+                              </div>
+                            </div>
+                            <div class="row">
+                              <label for="a-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
+                              <input type="checkbox" id="a-rich" class="inline" role="switch" />
+                              <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
+                            </div>
+                            <!--
+                      AI 批量翻译模式统领下面两组提示词（原版 `E7()`
+                      `options_v2/entry.js:122795-122975`）：
+                        mode=recommended ⇒ 系统提示词(taskSystemPrompt) + 用户提示词
+                                            + 每批最大段落数
+                        mode=custom      ⇒ 系统提示词 + 单段提示词 + 多段提示词
+                                            + 每次请求最大段落数
+                      ⚠️ 字幕相关的四项（字幕每批数量 / 字幕提示词 /
+                      字幕每次请求最大段落数）**已删除**（2026-11-30）：新插件不实现
+                      视频字幕场景（SPEC §3.2），这些控件没有任何消费方。
+                    -->
+                            <div class="row">
+                              <label for="a-batch-mode" data-i18n="ui_d515d40f"
+                                >AI 批量翻译模式</label
+                              >
+                              <div class="field">
+                                <select id="a-batch-mode">
+                                  <option value="recommended" data-i18n="ui_998318cf">
+                                    增强模式
+                                  </option>
+                                  <option value="custom" data-i18n="ui_8e45de6a">兼容模式</option>
+                                </select>
+                              </div>
+                              <div
+                                class="hint"
+                                id="a-batch-mode-hint"
+                                role="status"
+                                aria-live="polite"
+                              ></div>
+                            </div>
+                            <div class="ai-batch-group" data-batch-group="recommended">
+                              <div class="row">
+                                <label for="a-system" data-i18n="ui_19398128">系统提示词</label>
+                                <div class="field"><textarea id="a-system"></textarea></div>
+                                <div class="hint" data-i18n="ui_de9b4699">
+                                  定义增强模式使用的翻译任务指令。普通单段请求直接使用它；批量请求会额外附加由服务管理的协议提示词。
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="a-user" data-i18n="ui_d6786462">用户提示词</label>
+                                <div class="field"><textarea id="a-user"></textarea></div>
+                                <div class="hint" data-i18n="ui_3ab5a8d2">
+                                  作为 user role
+                                  消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板。
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="a-batch-size" data-i18n="ui_b74772de"
+                                  >每批最大段落数</label
+                                >
+                                <div class="field">
+                                  <input
+                                    type="number"
+                                    id="a-batch-size"
+                                    min="1"
+                                    max="32"
+                                    step="1"
+                                  />
+                                </div>
+                                <div class="hint" data-i18n="ui_21af4436">
+                                  网页翻译的每批段落上限；内容较少时实际数量可能低于该上限
+                                </div>
+                              </div>
+                            </div>
+                            <div class="ai-batch-group" data-batch-group="custom" hidden>
+                              <div class="row">
+                                <label for="a-legacy-system" data-i18n="ui_19398128"
+                                  >系统提示词</label
+                                >
+                                <div class="field"><textarea id="a-legacy-system"></textarea></div>
+                              </div>
+                              <div class="row">
+                                <label for="a-legacy-prompt" data-i18n="ui_396b8f78"
+                                  >单段提示词</label
+                                >
+                                <div class="field"><textarea id="a-legacy-prompt"></textarea></div>
+                              </div>
+                              <div class="row">
+                                <label for="a-legacy-multiple" data-i18n="ui_1348c8f8"
+                                  >多段提示词</label
+                                >
+                                <div class="field">
+                                  <textarea id="a-legacy-multiple"></textarea>
+                                </div>
+                                <div class="hint" data-i18n="ui_3fa745b8">
+                                  仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID
+                                  协议。
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="a-legacy-batch-size" data-i18n="ui_01bba3a5"
+                                  >每次请求最大段落数</label
+                                >
+                                <div class="field">
+                                  <input
+                                    type="number"
+                                    id="a-legacy-batch-size"
+                                    min="1"
+                                    max="32"
+                                    step="1"
+                                  />
+                                </div>
+                                <div class="hint" data-i18n="ui_1855fb69">
+                                  兼容模式每次请求的最大段落数，默认并建议使用 4
+                                </div>
+                              </div>
                             </div>
                           </div>
-                          <div class="hint" id="b-url-hint" role="status" aria-live="polite"></div>
-                          <div class="row">
-                            <label for="b-protocol" data-i18n="ui_d54ca768">API 协议</label>
-                            <div class="field"><select id="b-protocol"></select></div>
-                          </div>
+                        </details>
 
-                          <h3 data-i18n="ui_ea8269c8">模型目录</h3>
-                          <div class="toolbar">
-                            <button type="button" id="b-restore" data-i18n="ui_19762f92">
-                              恢复默认模型
-                            </button>
-                            <button type="button" id="b-fetch" data-i18n="ui_443a5259">
-                              获取可用模型
-                            </button>
-                            <button type="button" id="b-add" data-i18n="ui_532a64e1">
-                              添加模型
-                            </button>
+                        <div class="actions svc-editor-actions">
+                          <!-- F-386 · 保存（内含测速）的提示与失败原因都在「取消」左侧 -->
+                          <div class="svc-editor-save-feedback">
+                            <div class="error" id="b-error" role="status" aria-live="polite"></div>
                             <span
-                              class="hint"
-                              id="b-models-hint"
+                              class="hint svc-editor-save-status"
+                              id="b-save-status"
                               role="status"
                               aria-live="polite"
                             ></span>
                           </div>
+                          <button type="button" id="b-cancel" data-i18n="ui_4d0b4688">取消</button>
+                          <button type="button" class="primary" id="b-save" data-i18n="ui_fadf24db">
+                            保存
+                          </button>
+                        </div>
+                      </div>
+
+                      <!--
+                Tab 二：自定义模型 API（SPEC §4.2）
+
+                2026-11-29（用户要求）：「自定义模型 API 本身就是自定义的，不再搞一个
+                自定义设置」⇒ 字段**平铺**（不套 `<details>`）；其余 ①③⑥⑦⑧⑨ 项
+                与第三方 Tab 同构（`cai-*` 前缀）。
+              -->
+                      <div
+                        class="panel"
+                        id="pane-custom"
+                        role="tabpanel"
+                        aria-labelledby="tab-custom"
+                        tabindex="0"
+                      >
+                        <div class="svc-flat">
+                          <div class="row">
+                            <label for="c-id">Provider ID</label>
+                            <div class="field">
+                              <input type="text" id="c-id" placeholder="acme-gateway" />
+                            </div>
+                            <div class="hint" data-i18n="ui_2d3e4f50">
+                              以小写字母开头的唯一标识；留空则按显示名称自动生成
+                            </div>
+                          </div>
+                          <div class="row">
+                            <label for="c-name" data-i18n="ui_75ae6a8a">显示名称</label>
+                            <div class="field"><input type="text" id="c-name" /></div>
+                          </div>
+                          <div class="row">
+                            <label for="c-key" data-i18n="ui_5df1d83e">API 密钥</label>
+                            <div class="field field-with-action">
+                              <input type="password" id="c-key" autocomplete="new-password" />
+                              <span
+                                class="hint field-action-status"
+                                id="c-test-status"
+                                role="status"
+                                aria-live="polite"
+                              ></span>
+                              <button
+                                type="button"
+                                class="field-action"
+                                id="c-test"
+                                data-i18n="ui_c4d8f7a3"
+                              >
+                                测速
+                              </button>
+                            </div>
+                          </div>
+                          <div class="row">
+                            <label for="c-url" data-i18n="ui_acd8a504">API 地址</label>
+                            <div class="field">
+                              <input
+                                type="text"
+                                id="c-url"
+                                placeholder="https://gateway.example/v1"
+                              />
+                            </div>
+                          </div>
+                          <div class="row">
+                            <label for="c-protocol" data-i18n="ui_d54ca768">API 协议</label>
+                            <div class="field">
+                              <select id="c-protocol">
+                                <option value="openai-chat-completions">
+                                  OpenAI Chat Completions
+                                </option>
+                                <option value="openai-responses">OpenAI Responses</option>
+                                <option value="anthropic-messages">Anthropic Messages</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <h3 data-i18n="ui_ea8269c8">模型目录</h3>
+                          <div class="toolbar">
+                            <button type="button" id="c-fetch" data-i18n="ui_443a5259">
+                              获取可用模型
+                            </button>
+                            <button type="button" id="c-add" data-i18n="ui_532a64e1">
+                              添加模型
+                            </button>
+                          </div>
                           <table
-                            aria-label="第三方提供商模型清单"
-                            data-i18n-aria-label="ui_c379af4e"
+                            aria-label="自定义 API 模型清单"
+                            data-i18n-aria-label="ui_bb2f0265"
                           >
                             <thead>
                               <tr>
@@ -1240,426 +1545,182 @@
                                 <th scope="col" style="width: 24%" data-i18n="ui_f3ea6d34">操作</th>
                               </tr>
                             </thead>
-                            <tbody id="b-models"></tbody>
+                            <tbody id="c-models"></tbody>
                           </table>
                         </div>
-                      </details>
 
-                      <details class="ai-settings-block" id="b-ai-settings">
-                        <summary data-i18n="ui_f2b2c92e">翻译通用设置</summary>
-                        <div class="ai-settings-body">
-                          <!--
-                      ⚠️ 2026-12-13：恢复「AI 专家」下拉。
-                      原版 `options_v2/dt.js`（`assistantId` 字段）在**装了专家**时
-                      渲染 select：通用（common）/ 自动（auto，专家 >1 时才有）/
-                      每个已安装专家 / 更多 AI 专家（跳 `#ai`）。
-                      后台确实消费它（`background/index.ts` 的专家投影：
-                      `assistantId !== 'common'` ⇒ 命中专家 ⇒ 覆盖提示词与 aiBatch），
-                      此前「当前版本未启用」的说明与实际能力不符。
-                    -->
-                          <div class="row">
-                            <label for="a-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
-                            <div class="field">
-                              <select id="a-assistant"></select>
-                            </div>
-                            <div class="hint" data-i18n="ui_a1b2c3d5">
-                              选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置
-                            </div>
-                          </div>
-                          <div class="row">
-                            <label for="a-rate" data-i18n="ui_46f34c6b">每秒最大请求数</label>
-                            <div class="field">
-                              <input
-                                type="number"
-                                id="a-rate"
-                                min="0.1"
-                                step="0.1"
-                                placeholder="10"
-                              />
-                            </div>
-                            <div class="hint" data-i18n="ui_230947ab">
-                              数值越小请求越频繁，过高可能被限流
-                            </div>
-                          </div>
-                          <div class="row">
-                            <label for="a-concurrency" data-i18n="ui_ad9cc268">并发数</label>
-                            <div class="field">
-                              <input
-                                type="number"
-                                id="a-concurrency"
-                                min="1"
-                                step="1"
-                                placeholder="200"
-                              />
-                            </div>
-                            <div class="hint" data-i18n="ui_f7d8ebe1">
-                              此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）
-                            </div>
-                          </div>
-                          <div class="row">
-                            <label for="a-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
-                            <input type="checkbox" id="a-rich" class="inline" role="switch" />
-                            <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
-                          </div>
-                          <!--
-                      AI 批量翻译模式统领下面两组提示词（原版 `E7()`
-                      `options_v2/entry.js:122795-122975`）：
-                        mode=recommended ⇒ 系统提示词(taskSystemPrompt) + 用户提示词
-                                            + 每批最大段落数
-                        mode=custom      ⇒ 系统提示词 + 单段提示词 + 多段提示词
-                                            + 每次请求最大段落数
-                      ⚠️ 字幕相关的四项（字幕每批数量 / 字幕提示词 /
-                      字幕每次请求最大段落数）**已删除**（2026-11-30）：新插件不实现
-                      视频字幕场景（SPEC §3.2），这些控件没有任何消费方。
-                    -->
-                          <div class="row">
-                            <label for="a-batch-mode" data-i18n="ui_d515d40f"
-                              >AI 批量翻译模式</label
-                            >
-                            <div class="field">
-                              <select id="a-batch-mode">
-                                <option value="recommended" data-i18n="ui_998318cf">
-                                  增强模式
-                                </option>
-                                <option value="custom" data-i18n="ui_8e45de6a">兼容模式</option>
-                              </select>
-                            </div>
-                            <div
-                              class="hint"
-                              id="a-batch-mode-hint"
-                              role="status"
-                              aria-live="polite"
-                            ></div>
-                          </div>
-                          <div class="ai-batch-group" data-batch-group="recommended">
+                        <details class="ai-settings-block" id="c-ai-settings">
+                          <summary data-i18n="ui_f2b2c92e">翻译通用设置</summary>
+                          <div class="ai-settings-body">
+                            <!-- 同内置模型 Tab：恢复「AI 专家」下拉（2026-12-13）。 -->
                             <div class="row">
-                              <label for="a-system" data-i18n="ui_19398128">系统提示词</label>
-                              <div class="field"><textarea id="a-system"></textarea></div>
-                              <div class="hint" data-i18n="ui_de9b4699">
-                                定义增强模式使用的翻译任务指令。普通单段请求直接使用它；批量请求会额外附加由服务管理的协议提示词。
-                              </div>
-                            </div>
-                            <div class="row">
-                              <label for="a-user" data-i18n="ui_d6786462">用户提示词</label>
-                              <div class="field"><textarea id="a-user"></textarea></div>
-                              <div class="hint" data-i18n="ui_3ab5a8d2">
-                                作为 user role
-                                消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板。
-                              </div>
-                            </div>
-                            <div class="row">
-                              <label for="a-batch-size" data-i18n="ui_b74772de"
-                                >每批最大段落数</label
-                              >
+                              <label for="cai-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
                               <div class="field">
-                                <input type="number" id="a-batch-size" min="1" max="32" step="1" />
+                                <select id="cai-assistant"></select>
                               </div>
-                              <div class="hint" data-i18n="ui_21af4436">
-                                网页翻译的每批段落上限；内容较少时实际数量可能低于该上限
-                              </div>
-                            </div>
-                          </div>
-                          <div class="ai-batch-group" data-batch-group="custom" hidden>
-                            <div class="row">
-                              <label for="a-legacy-system" data-i18n="ui_19398128"
-                                >系统提示词</label
-                              >
-                              <div class="field"><textarea id="a-legacy-system"></textarea></div>
-                            </div>
-                            <div class="row">
-                              <label for="a-legacy-prompt" data-i18n="ui_396b8f78"
-                                >单段提示词</label
-                              >
-                              <div class="field"><textarea id="a-legacy-prompt"></textarea></div>
-                            </div>
-                            <div class="row">
-                              <label for="a-legacy-multiple" data-i18n="ui_1348c8f8"
-                                >多段提示词</label
-                              >
-                              <div class="field"><textarea id="a-legacy-multiple"></textarea></div>
-                              <div class="hint" data-i18n="ui_3fa745b8">
-                                仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID
-                                协议。
+                              <div class="hint" data-i18n="ui_a1b2c3d5">
+                                选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置
                               </div>
                             </div>
                             <div class="row">
-                              <label for="a-legacy-batch-size" data-i18n="ui_01bba3a5"
-                                >每次请求最大段落数</label
-                              >
+                              <label for="cai-rate" data-i18n="ui_46f34c6b">每秒最大请求数</label>
                               <div class="field">
                                 <input
                                   type="number"
-                                  id="a-legacy-batch-size"
-                                  min="1"
-                                  max="32"
-                                  step="1"
+                                  id="cai-rate"
+                                  min="0.1"
+                                  step="0.1"
+                                  placeholder="10"
                                 />
                               </div>
-                              <div class="hint" data-i18n="ui_1855fb69">
-                                兼容模式每次请求的最大段落数，默认并建议使用 4
+                            </div>
+                            <div class="row">
+                              <label for="cai-concurrency" data-i18n="ui_ad9cc268">并发数</label>
+                              <div class="field">
+                                <input
+                                  type="number"
+                                  id="cai-concurrency"
+                                  min="1"
+                                  step="1"
+                                  placeholder="200"
+                                />
+                              </div>
+                              <div class="hint" data-i18n="ui_f7d8ebe1">
+                                此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）
+                              </div>
+                            </div>
+                            <div class="row">
+                              <label for="cai-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
+                              <input type="checkbox" id="cai-rich" class="inline" role="switch" />
+                              <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
+                            </div>
+                            <div class="row">
+                              <label for="cai-batch-mode" data-i18n="ui_d515d40f"
+                                >AI 批量翻译模式</label
+                              >
+                              <div class="field">
+                                <select id="cai-batch-mode">
+                                  <option value="recommended" data-i18n="ui_998318cf">
+                                    增强模式
+                                  </option>
+                                  <option value="custom" data-i18n="ui_8e45de6a">兼容模式</option>
+                                </select>
+                              </div>
+                              <div
+                                class="hint"
+                                id="cai-batch-mode-hint"
+                                role="status"
+                                aria-live="polite"
+                              ></div>
+                            </div>
+                            <div class="ai-batch-group" data-batch-group="recommended">
+                              <div class="row">
+                                <label for="cai-system" data-i18n="ui_19398128">系统提示词</label>
+                                <div class="field"><textarea id="cai-system"></textarea></div>
+                                <div class="hint" data-i18n="ui_de9b4699">
+                                  定义增强模式使用的翻译任务指令。普通单段请求直接使用它；批量请求会额外附加由服务管理的协议提示词。
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="cai-user" data-i18n="ui_d6786462">用户提示词</label>
+                                <div class="field"><textarea id="cai-user"></textarea></div>
+                                <div class="hint" data-i18n="ui_3ab5a8d2">
+                                  作为 user role
+                                  消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板。
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="cai-batch-size" data-i18n="ui_b74772de"
+                                  >每批最大段落数</label
+                                >
+                                <div class="field">
+                                  <input
+                                    type="number"
+                                    id="cai-batch-size"
+                                    min="1"
+                                    max="32"
+                                    step="1"
+                                  />
+                                </div>
+                                <div class="hint" data-i18n="ui_21af4436">
+                                  网页翻译的每批段落上限；内容较少时实际数量可能低于该上限
+                                </div>
+                              </div>
+                            </div>
+                            <div class="ai-batch-group" data-batch-group="custom" hidden>
+                              <div class="row">
+                                <label for="cai-legacy-system" data-i18n="ui_19398128"
+                                  >系统提示词</label
+                                >
+                                <div class="field">
+                                  <textarea id="cai-legacy-system"></textarea>
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="cai-legacy-prompt" data-i18n="ui_396b8f78"
+                                  >单段提示词</label
+                                >
+                                <div class="field">
+                                  <textarea id="cai-legacy-prompt"></textarea>
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="cai-legacy-multiple" data-i18n="ui_1348c8f8"
+                                  >多段提示词</label
+                                >
+                                <div class="field">
+                                  <textarea id="cai-legacy-multiple"></textarea>
+                                </div>
+                                <div class="hint" data-i18n="ui_3fa745b8">
+                                  仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID
+                                  协议。
+                                </div>
+                              </div>
+                              <div class="row">
+                                <label for="cai-legacy-batch-size" data-i18n="ui_01bba3a5"
+                                  >每次请求最大段落数</label
+                                >
+                                <div class="field">
+                                  <input
+                                    type="number"
+                                    id="cai-legacy-batch-size"
+                                    min="1"
+                                    max="32"
+                                    step="1"
+                                  />
+                                </div>
+                                <div class="hint" data-i18n="ui_1855fb69">
+                                  兼容模式每次请求的最大段落数，默认并建议使用 4
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      </details>
+                        </details>
 
-                      <div class="error" id="b-error" role="status" aria-live="polite"></div>
-                      <div class="actions svc-editor-actions">
-                        <button type="button" id="b-cancel" data-i18n="ui_4d0b4688">取消</button>
-                        <button type="button" class="primary" id="b-save" data-i18n="ui_fadf24db">
-                          保存
-                        </button>
-                      </div>
-                    </div>
-
-                    <!--
-                Tab 二：自定义模型 API（SPEC §4.2）
-
-                2026-11-29（用户要求）：「自定义模型 API 本身就是自定义的，不再搞一个
-                自定义设置」⇒ 字段**平铺**（不套 `<details>`）；其余 ①③⑥⑦⑧⑨ 项
-                与第三方 Tab 同构（`cai-*` 前缀）。
-              -->
-                    <div
-                      class="panel"
-                      id="pane-custom"
-                      role="tabpanel"
-                      aria-labelledby="tab-custom"
-                      tabindex="0"
-                    >
-                      <div class="svc-flat">
-                        <div class="row">
-                          <label for="c-id">Provider ID</label>
-                          <div class="field">
-                            <input type="text" id="c-id" placeholder="acme-gateway" />
-                          </div>
-                          <div class="hint" data-i18n="ui_2d3e4f50">
-                            以小写字母开头的唯一标识；留空则按显示名称自动生成
-                          </div>
-                        </div>
-                        <div class="row">
-                          <label for="c-name" data-i18n="ui_75ae6a8a">显示名称</label>
-                          <div class="field"><input type="text" id="c-name" /></div>
-                        </div>
-                        <div class="row">
-                          <label for="c-key" data-i18n="ui_5df1d83e">API 密钥</label>
-                          <div class="field field-with-action">
-                            <input type="password" id="c-key" autocomplete="new-password" />
+                        <div class="actions svc-editor-actions">
+                          <!-- F-386 · 保存（内含测速）的提示与失败原因都在「取消」左侧 -->
+                          <div class="svc-editor-save-feedback">
+                            <div class="error" id="c-error" role="status" aria-live="polite"></div>
                             <span
-                              class="hint field-action-status"
-                              id="c-test-status"
+                              class="hint svc-editor-save-status"
+                              id="c-save-status"
                               role="status"
                               aria-live="polite"
                             ></span>
-                            <button
-                              type="button"
-                              class="field-action"
-                              id="c-test"
-                              data-i18n="ui_c4d8f7a3"
-                            >
-                              测速
-                            </button>
                           </div>
-                        </div>
-                        <div class="row">
-                          <label for="c-url" data-i18n="ui_acd8a504">API 地址</label>
-                          <div class="field">
-                            <input
-                              type="text"
-                              id="c-url"
-                              placeholder="https://gateway.example/v1"
-                            />
-                          </div>
-                        </div>
-                        <div class="row">
-                          <label for="c-protocol" data-i18n="ui_d54ca768">API 协议</label>
-                          <div class="field">
-                            <select id="c-protocol">
-                              <option value="openai-chat-completions">
-                                OpenAI Chat Completions
-                              </option>
-                              <option value="openai-responses">OpenAI Responses</option>
-                              <option value="anthropic-messages">Anthropic Messages</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <h3 data-i18n="ui_ea8269c8">模型目录</h3>
-                        <div class="toolbar">
-                          <button type="button" id="c-fetch" data-i18n="ui_443a5259">
-                            获取可用模型
+                          <button type="button" id="c-cancel" data-i18n="ui_4d0b4688">取消</button>
+                          <button
+                            type="button"
+                            class="primary"
+                            id="c-submit"
+                            data-i18n="ui_fadf24db"
+                          >
+                            保存
                           </button>
-                          <button type="button" id="c-add" data-i18n="ui_532a64e1">添加模型</button>
                         </div>
-                        <table aria-label="自定义 API 模型清单" data-i18n-aria-label="ui_bb2f0265">
-                          <thead>
-                            <tr>
-                              <th scope="col" style="width: 42%" data-i18n="ui_2b7c96b2">
-                                模型 ID
-                              </th>
-                              <th scope="col" style="width: 34%" data-i18n="ui_75ae6a8a">
-                                显示名称
-                              </th>
-                              <th scope="col" style="width: 24%" data-i18n="ui_f3ea6d34">操作</th>
-                            </tr>
-                          </thead>
-                          <tbody id="c-models"></tbody>
-                        </table>
                       </div>
 
-                      <details class="ai-settings-block" id="c-ai-settings">
-                        <summary data-i18n="ui_f2b2c92e">翻译通用设置</summary>
-                        <div class="ai-settings-body">
-                          <!-- 同内置模型 Tab：恢复「AI 专家」下拉（2026-12-13）。 -->
-                          <div class="row">
-                            <label for="cai-assistant" data-i18n="ui_78ea07f0">AI 专家</label>
-                            <div class="field">
-                              <select id="cai-assistant"></select>
-                            </div>
-                            <div class="hint" data-i18n="ui_a1b2c3d5">
-                              选择后按站点 / 语言匹配专家，其提示词与批量参数会覆盖本服务设置
-                            </div>
-                          </div>
-                          <div class="row">
-                            <label for="cai-rate" data-i18n="ui_46f34c6b">每秒最大请求数</label>
-                            <div class="field">
-                              <input
-                                type="number"
-                                id="cai-rate"
-                                min="0.1"
-                                step="0.1"
-                                placeholder="10"
-                              />
-                            </div>
-                          </div>
-                          <div class="row">
-                            <label for="cai-concurrency" data-i18n="ui_ad9cc268">并发数</label>
-                            <div class="field">
-                              <input
-                                type="number"
-                                id="cai-concurrency"
-                                min="1"
-                                step="1"
-                                placeholder="200"
-                              />
-                            </div>
-                            <div class="hint" data-i18n="ui_f7d8ebe1">
-                              此服务同时处理的翻译请求上限；留空用服务默认值（AI 服务为 200）
-                            </div>
-                          </div>
-                          <div class="row">
-                            <label for="cai-rich" data-i18n="ui_8d7675fb">启用富文本翻译</label>
-                            <input type="checkbox" id="cai-rich" class="inline" role="switch" />
-                            <div class="hint" data-i18n="ui_dd2d724b">保留原文链接与样式</div>
-                          </div>
-                          <div class="row">
-                            <label for="cai-batch-mode" data-i18n="ui_d515d40f"
-                              >AI 批量翻译模式</label
-                            >
-                            <div class="field">
-                              <select id="cai-batch-mode">
-                                <option value="recommended" data-i18n="ui_998318cf">
-                                  增强模式
-                                </option>
-                                <option value="custom" data-i18n="ui_8e45de6a">兼容模式</option>
-                              </select>
-                            </div>
-                            <div
-                              class="hint"
-                              id="cai-batch-mode-hint"
-                              role="status"
-                              aria-live="polite"
-                            ></div>
-                          </div>
-                          <div class="ai-batch-group" data-batch-group="recommended">
-                            <div class="row">
-                              <label for="cai-system" data-i18n="ui_19398128">系统提示词</label>
-                              <div class="field"><textarea id="cai-system"></textarea></div>
-                              <div class="hint" data-i18n="ui_de9b4699">
-                                定义增强模式使用的翻译任务指令。普通单段请求直接使用它；批量请求会额外附加由服务管理的协议提示词。
-                              </div>
-                            </div>
-                            <div class="row">
-                              <label for="cai-user" data-i18n="ui_d6786462">用户提示词</label>
-                              <div class="field"><textarea id="cai-user"></textarea></div>
-                              <div class="hint" data-i18n="ui_3ab5a8d2">
-                                作为 user role
-                                消息发送。增强模式的普通单段、批量请求和内部单项恢复共用此模板。
-                              </div>
-                            </div>
-                            <div class="row">
-                              <label for="cai-batch-size" data-i18n="ui_b74772de"
-                                >每批最大段落数</label
-                              >
-                              <div class="field">
-                                <input
-                                  type="number"
-                                  id="cai-batch-size"
-                                  min="1"
-                                  max="32"
-                                  step="1"
-                                />
-                              </div>
-                              <div class="hint" data-i18n="ui_21af4436">
-                                网页翻译的每批段落上限；内容较少时实际数量可能低于该上限
-                              </div>
-                            </div>
-                          </div>
-                          <div class="ai-batch-group" data-batch-group="custom" hidden>
-                            <div class="row">
-                              <label for="cai-legacy-system" data-i18n="ui_19398128"
-                                >系统提示词</label
-                              >
-                              <div class="field"><textarea id="cai-legacy-system"></textarea></div>
-                            </div>
-                            <div class="row">
-                              <label for="cai-legacy-prompt" data-i18n="ui_396b8f78"
-                                >单段提示词</label
-                              >
-                              <div class="field"><textarea id="cai-legacy-prompt"></textarea></div>
-                            </div>
-                            <div class="row">
-                              <label for="cai-legacy-multiple" data-i18n="ui_1348c8f8"
-                                >多段提示词</label
-                              >
-                              <div class="field">
-                                <textarea id="cai-legacy-multiple"></textarea>
-                              </div>
-                              <div class="hint" data-i18n="ui_3fa745b8">
-                                仅供兼容模式的批量请求使用。系统不会自动把此提示词改写为可靠 ID
-                                协议。
-                              </div>
-                            </div>
-                            <div class="row">
-                              <label for="cai-legacy-batch-size" data-i18n="ui_01bba3a5"
-                                >每次请求最大段落数</label
-                              >
-                              <div class="field">
-                                <input
-                                  type="number"
-                                  id="cai-legacy-batch-size"
-                                  min="1"
-                                  max="32"
-                                  step="1"
-                                />
-                              </div>
-                              <div class="hint" data-i18n="ui_1855fb69">
-                                兼容模式每次请求的最大段落数，默认并建议使用 4
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </details>
-
-                      <div class="error" id="c-error" role="status" aria-live="polite"></div>
-                      <div class="actions svc-editor-actions">
-                        <button type="button" id="c-cancel" data-i18n="ui_4d0b4688">取消</button>
-                        <button type="button" class="primary" id="c-submit" data-i18n="ui_fadf24db">
-                          保存
-                        </button>
-                      </div>
-                    </div>
-
-                    <!--
+                      <!--
                 免费引擎面板（2026-12-12 · F-363）。
 
                 原版证据（`options_v2.js`）：
@@ -1683,25 +1744,26 @@
                 ⚠️ 本面板**没有** tab 按钮（免费引擎只有这一个面板）⇒
                    `activateTab('pane-free')` 会把两个 tab 都置为非激活。
               -->
-                    <div class="panel svc-free-panel" id="pane-free" role="tabpanel" tabindex="0">
-                      <div class="service-optional-fields">
-                        <div data-service-field="enableRichTranslate">
-                          <div class="service-field-row">
-                            <div class="service-field-copy">
-                              <span id="enableRichTranslate-label" data-i18n="ui_8d7675fb"
-                                >启用富文本翻译</span
-                              >
-                              <small data-i18n="ui_619c52a2">
-                                开启富文本翻译可保留原文的链接和样式效果
-                              </small>
+                      <div class="panel svc-free-panel" id="pane-free" role="tabpanel" tabindex="0">
+                        <div class="service-optional-fields">
+                          <div data-service-field="enableRichTranslate">
+                            <div class="service-field-row">
+                              <div class="service-field-copy">
+                                <span id="enableRichTranslate-label" data-i18n="ui_8d7675fb"
+                                  >启用富文本翻译</span
+                                >
+                                <small data-i18n="ui_619c52a2">
+                                  开启富文本翻译可保留原文的链接和样式效果
+                                </small>
+                              </div>
+                              <input
+                                type="checkbox"
+                                id="free-rich"
+                                name="enableRichTranslate"
+                                aria-labelledby="enableRichTranslate-label"
+                                role="switch"
+                              />
                             </div>
-                            <input
-                              type="checkbox"
-                              id="free-rich"
-                              name="enableRichTranslate"
-                              aria-labelledby="enableRichTranslate-label"
-                              role="switch"
-                            />
                           </div>
                         </div>
                       </div>
