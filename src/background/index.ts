@@ -41,7 +41,7 @@ import { BUILTIN_PROVIDER_CATALOG } from '../shared/providers/catalog-data.ts'
 import type { CustomProvider } from '../shared/schema/custom-provider.ts'
 import type { ServiceConfig } from './services/base.ts'
 import { fetchProviderModels } from './provider-models.ts'
-import { lookupYoudaoDictionary } from './services/free-dictionary.ts'
+import { lookupYoudaoDictionary, parseYoudaoPhonetics } from './services/free-dictionary.ts'
 import { FREE_SELECTION_SERVICE_ID } from '../shared/constants.ts'
 import { syncProviderHeaderRules } from './request-headers.ts'
 import { aiCommonSettingsSchema } from '../shared/schema/ai-common-settings.ts'
@@ -1827,6 +1827,52 @@ async function handleMessage(
         text: texts,
         ...(newTerms.length > 0 ? { newTerms } : {}),
       })
+    }
+
+    // F-385：有道公开词典 / 语音代理。内容脚本在第三方页面受 CORS 限制
+    // （dict.youdao.com 不返回 Access-Control-Allow-Origin），原版通过
+    // background 的 `fetchStream` 端口转发（content_main.js:3665872 →
+    // background.js:1865395）；这里等价收口为一条消息，URL 白名单硬编码，
+    // 不新增权限（已有 <all_urls> host_permissions）。
+    case 'youdao:fetch': {
+      const { kind, text } = message.payload
+      const word = text.trim().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+      if (!/^[A-Za-z][A-Za-z'-]*$/.test(word)) {
+        return fail('invalid_text', '仅支持英文单词查询')
+      }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 3000)
+      try {
+        if (kind === 'phonetics') {
+          // 浏览器扩展的 fetch 带 Origin: chrome-extension://...，有道 jsonapi_s
+          // 对该 Origin 返回 403；GET jsonapi 与 dictvoice 一样允许（实测 200）。
+          const res = await fetch(`https://dict.youdao.com/jsonapi?q=${encodeURIComponent(word)}`, {
+            signal: controller.signal,
+          })
+          if (!res.ok) return fail('youdao_failed', `有道词典 HTTP ${res.status}`)
+          return ok({ phonetics: parseYoudaoPhonetics(await res.json()) })
+        }
+        // 原版 `dIt()` @content_main.js:3305170：dictvoice type=2 美音、type=1 英音。
+        const type = kind === 'audio-uk' ? '1' : '2'
+        const res = await fetch(
+          `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(word)}&type=${type}`,
+          { signal: controller.signal },
+        )
+        if (!res.ok) return fail('youdao_failed', `有道语音 HTTP ${res.status}`)
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        let binary = ''
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+        }
+        return ok({
+          base64: btoa(binary),
+          mimeType: res.headers.get('content-type') || 'audio/mpeg',
+        })
+      } catch {
+        return fail('youdao_failed', '有道词典 / 语音请求失败')
+      } finally {
+        clearTimeout(timer)
+      }
     }
   }
 }

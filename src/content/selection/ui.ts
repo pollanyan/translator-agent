@@ -86,6 +86,9 @@ export interface SelectionDefinition {
 export interface SelectionResult {
   translation: string
   phonetic?: string
+  /** 有道词典美 / 英音标（`US /.../`、`UK /.../`）；存在时在单词卡分别展示并可点播。 */
+  us_phonetic?: string
+  uk_phonetic?: string
   phonetic_source?: string
   phonetic_notation?: string
   phonetic_confidence?: string
@@ -107,7 +110,12 @@ export interface SelectionUiHooks {
   onClose?: () => void
   onRetry?: (record: SelectionRecord) => void
   onServiceChange?: (record: SelectionRecord, serviceId: string) => void
-  onSpeak?: (text: string, lang: string, source: 'original' | 'translation') => void
+  onSpeak?: (
+    text: string,
+    lang: string,
+    source: 'original' | 'translation',
+    accent?: 'us' | 'uk',
+  ) => void
   onStopSpeak?: () => void
   onCopy?: (text: string) => void
   onToggleAutoRead?: (enabled: boolean) => void
@@ -1125,15 +1133,36 @@ function renderDictionaryBlock(record: SelectionRecord, result: SelectionResult)
       </div>`
     })
     .join('')
+  // 有道返回美 / 英两条音标时，按「美 /xxx/ [🔊]  英 /xxx/ [🔊]」并排展示，
+  // 由用户主动点播；否则退回原有单条音标 + 朗读按钮。
+  const usPhonetic = result.us_phonetic
+  const ukPhonetic = result.uk_phonetic
+  const dualPhonetics =
+    usPhonetic || ukPhonetic
+      ? `<div class="word-phonetics">
+          ${
+            usPhonetic
+              ? `<span class="word-phonetic-item"><span>${selectionText('ui_9c2b7e41', '美')}</span> ${escapeHtml(usPhonetic)}<span class="icon-wrapper speaker-icon" data-action="speak-us" title="${selectionText('ui_9c2b7e42', '朗读美音')}">${ICON_SPEAK}</span></span>`
+              : ''
+          }
+          ${
+            ukPhonetic
+              ? `<span class="word-phonetic-item"><span>${selectionText('ui_9c2b7e43', '英')}</span> ${escapeHtml(ukPhonetic)}<span class="icon-wrapper speaker-icon" data-action="speak-uk" title="${selectionText('ui_9c2b7e44', '朗读英音')}">${ICON_SPEAK}</span></span>`
+              : ''
+          }
+        </div>`
+      : result.phonetic
+        ? `<span class="word-phonetic">${escapeHtml(result.phonetic)}${phoneticSourceAi}</span>`
+        : ''
   return `<div class="word-dictionary">
       <div class="word-original">
         <span class="word-original-text">${escapeHtml(record.originalText)}</span>
+        ${dualPhonetics}
         ${
-          result.phonetic
-            ? `<span class="word-phonetic">${escapeHtml(result.phonetic)}${phoneticSourceAi}</span>`
-            : ''
+          usPhonetic || ukPhonetic
+            ? ''
+            : `<span class="icon-wrapper" data-action="speak-source" title="${selectionText('ui_8f84b8a0', '朗读')}">${ICON_SPEAK}</span>`
         }
-        <span class="icon-wrapper" data-action="speak-source" title="${selectionText('ui_8f84b8a0', '朗读')}">${ICON_SPEAK}</span>
       </div>
       ${definitionsHtml}
     </div>`
@@ -1638,9 +1667,14 @@ function onModalClick(event: Event): void {
       renderSelectionModal()
       positionSelectionModal()
       break
-    case 'speak-source': {
+    case 'speak-source':
+    case 'speak-us':
+    case 'speak-uk': {
       const sourceText = getDisplayedSourceText(state, record)
-      if (sourceText) state.hooks.onSpeak?.(sourceText, record.sourceLanguage || 'auto', 'original')
+      const accent = action === 'speak-us' ? 'us' : action === 'speak-uk' ? 'uk' : undefined
+      if (sourceText) {
+        state.hooks.onSpeak?.(sourceText, record.sourceLanguage || 'auto', 'original', accent)
+      }
       break
     }
     case 'speak-target': {

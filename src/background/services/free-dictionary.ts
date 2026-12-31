@@ -17,9 +17,60 @@ export interface FreeDictionaryDefinition {
 
 export interface FreeDictionaryResult {
   phonetic?: string
+  /** 美式音标（`US /.../`）；与 `phonetic` 并存，后者保留既有默认口径。 */
+  us_phonetic?: string
+  /** 英式音标（`UK /.../`）。 */
+  uk_phonetic?: string
   definitions: FreeDictionaryDefinition[]
   /** 简明释义说明（原版词典结果里的语境解释位，免费服务用公开词典的释义摘要）。 */
   contextual_analysis?: string
+}
+
+/** 读取有道 `jsonapi_s` 的 `simple.word` / `ec.word` 数组。 */
+export function collectYoudaoWords(data: unknown): Record<string, unknown>[] {
+  const root = asRecord(data)
+  if (!root) return []
+  const ec = asRecord(root.ec)
+  const simple = asRecord(root.simple)
+  const words = [
+    ...(ec ? (Array.isArray(ec.word) ? ec.word : asRecord(ec.word) ? [ec.word] : []) : []),
+    ...(simple
+      ? Array.isArray(simple.word)
+        ? simple.word
+        : asRecord(simple.word)
+          ? [simple.word]
+          : []
+      : []),
+  ]
+  return words.filter((item): item is Record<string, unknown> => Boolean(asRecord(item)))
+}
+
+/** 从音标字符串剥离首尾 `/` 或 `[]`。 */
+export function cleanPhonetic(value: unknown): string {
+  return readString(value)
+    .replace(/^[/\u005b]+|[/\]]+$/g, '')
+    .trim()
+}
+
+/**
+ * 提取美 / 英音标（原版 `fIt()` @content_main.js:3312634 只取 `usphone`；
+ * 本扩展同时展示英音，故两条都取）。无有效音标返回 null。
+ */
+export function parseYoudaoPhonetics(data: unknown): {
+  us_phonetic?: string
+  uk_phonetic?: string
+} | null {
+  let us: string | undefined
+  let uk: string | undefined
+  for (const word of collectYoudaoWords(data)) {
+    us ??= cleanPhonetic(word.usphone) || undefined
+    uk ??= cleanPhonetic(word.ukphone) || undefined
+  }
+  if (!us && !uk) return null
+  return {
+    ...(us ? { us_phonetic: `US /${us}/` } : {}),
+    ...(uk ? { uk_phonetic: `UK /${uk}/` } : {}),
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -100,12 +151,8 @@ export function parseYoudaoDictionary(data: unknown): FreeDictionaryResult | nul
   const word = asRecord(words[0]) ?? asRecord(simpleWords[0])
   if (!word) return null
 
-  const usphone = readString(word.usphone)
-  const ukphone = readString(word.ukphone)
-  const phone = usphone || ukphone
-  const phonetic = phone
-    ? `${usphone ? 'US' : 'UK'} /${phone.replace(/^\/+|\/+$/g, '')}/`
-    : undefined
+  const phonetics = parseYoudaoPhonetics(data)
+  const phonetic = phonetics?.us_phonetic ?? phonetics?.uk_phonetic
 
   const definitions = extractSenses(word)
   if (definitions.length === 0 && !phonetic) return null
@@ -120,6 +167,8 @@ export function parseYoudaoDictionary(data: unknown): FreeDictionaryResult | nul
   const contextualAnalysis = extractContextualAnalysis(root)
   return {
     ...(phonetic ? { phonetic } : {}),
+    ...(phonetics?.us_phonetic ? { us_phonetic: phonetics.us_phonetic } : {}),
+    ...(phonetics?.uk_phonetic ? { uk_phonetic: phonetics.uk_phonetic } : {}),
     definitions,
     ...(contextualAnalysis ? { contextual_analysis: contextualAnalysis } : {}),
   }
@@ -143,6 +192,30 @@ export async function lookupYoudaoDictionary(
     if (!response || !(response as Response).ok) return null
     const data = (await (response as Response).json()) as unknown
     return parseYoudaoDictionary(data)
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** 请求有道公开词典接口，提取美 / 英音标；失败返回 null。 */
+export async function lookupYoudaoPhonetics(
+  text: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 3000,
+): Promise<{ us_phonetic?: string; uk_phonetic?: string } | null> {
+  const word = text.trim().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+  if (!/^[A-Za-z][A-Za-z'-]*$/.test(word)) return null
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetchImpl(
+      `https://dict.youdao.com/jsonapi?q=${encodeURIComponent(word)}`,
+      { signal: controller.signal },
+    )
+    if (!response || !(response as Response).ok) return null
+    return parseYoudaoPhonetics(await (response as Response).json())
   } catch {
     return null
   } finally {

@@ -512,6 +512,15 @@ export const messageSchema = z.discriminatedUnion('type', [
     type: z.literal('service-ai-settings:set'),
     payload: serviceAiSettingsSetPayloadSchema,
   }),
+  // 有道公开词典 / 语音代理（内容脚本受目标站 CORS 限制，见 F-385）。
+  // 仅允许白名单 URL；回传 base64 编码的音频 / JSON 文本。
+  z.object({
+    type: z.literal('youdao:fetch'),
+    payload: z.object({
+      kind: z.enum(['audio-us', 'audio-uk', 'phonetics']),
+      text: z.string().min(1).max(120),
+    }),
+  }),
 ])
 
 export type Message = z.infer<typeof messageSchema>

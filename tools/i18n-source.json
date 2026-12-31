@@ -2850,5 +2850,21 @@
   "ui_5a5a7a89": {
     "en": "refresh page",
     "zh": "刷新页面"
+  },
+  "ui_9c2b7e41": {
+    "zh": "美",
+    "en": "US"
+  },
+  "ui_9c2b7e42": {
+    "zh": "朗读美音",
+    "en": "Read aloud (US)"
+  },
+  "ui_9c2b7e43": {
+    "zh": "英",
+    "en": "UK"
+  },
+  "ui_9c2b7e44": {
+    "zh": "朗读英音",
+    "en": "Read aloud (UK)"
   }
 }

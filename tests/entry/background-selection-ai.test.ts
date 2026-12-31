@@ -161,6 +161,7 @@ describe('translate:selection（划词翻译代发）', () => {
               word: [
                 {
                   usphone: 'səˈpɔːrt',
+                  ukphone: 'səˈpɔːt',
                   trs: [{ tr: [{ l: { i: ['v. 支持，拥护；支撑'] } }] }],
                 },
               ],
@@ -207,6 +208,8 @@ describe('translate:selection（划词翻译代发）', () => {
         isAI?: boolean
         dictionary?: {
           phonetic?: string
+          us_phonetic?: string
+          uk_phonetic?: string
           definitions?: {
             pos: string
             meaning: string
@@ -218,6 +221,8 @@ describe('translate:selection（划词翻译代发）', () => {
       assert.equal(data.text, '支持')
       assert.equal(data.isAI, false)
       assert.equal(data.dictionary?.phonetic, 'US /səˈpɔːrt/')
+      assert.equal(data.dictionary?.us_phonetic, 'US /səˈpɔːrt/')
+      assert.equal(data.dictionary?.uk_phonetic, 'UK /səˈpɔːt/')
       assert.equal(data.dictionary?.definitions?.[0]?.pos, 'v.')
       assert.match(data.dictionary?.definitions?.[0]?.meaning ?? '', /支持/)
       assert.equal(data.dictionary?.definitions?.[0]?.example?.source, 'I support you.')

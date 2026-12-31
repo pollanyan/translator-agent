@@ -692,7 +692,7 @@ describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动�
     assert.ok(call?.payload?.promptOverride, '应带 promptOverride')
   })
 
-  it('enableAutoRead=true 且有音标 ⇒ 结果出现后朗读原文单词', async () => {
+  it('enableAutoRead=true 且有音标 ⇒ 英文单词优先有道美音，失败回退本地朗读原文单词', async () => {
     let spoke = 0
     let spokenText = ''
     Object.defineProperty(dom.window, 'speechSynthesis', {
@@ -712,22 +712,46 @@ describe('剩余分支：URL 子串匹配 / 无选区 / prompt 覆盖 / 自动�
         this.text = t
       }
     }
+    const sent: { type: string; payload?: Record<string, unknown> }[] = []
     const { deps } = makeDeps({
       rule: { enableAutoRead: true },
-      send: async () =>
-        ({
+      send: async (msg) => {
+        sent.push(msg)
+        if (msg.type === 'youdao:fetch') {
+          if (msg.payload?.kind === 'phonetics') {
+            return {
+              ok: true as const,
+              data: { phonetics: { us_phonetic: 'US /həˈloʊ/', uk_phonetic: 'UK /həˈləʊ/' } },
+            }
+          }
+          return { ok: false as const, error: { code: 'x', message: 'x' } }
+        }
+        return {
           ok: true as const,
           data: {
             text: JSON.stringify({ translation: '你好', phonetic: '/həˈləʊ/' }),
             isAI: true,
           },
-        }) as never,
+        } as never
+      },
     })
     selection.mountSelectionTranslation(deps)
     const { range } = selectText('hello')
     await selection.runSelectionTranslation(captured('hello', range, 'hello'), 'mini')
-    assert.equal(spoke, 1, '应朗读一次')
+    // 微任务落定后再断言（有道 audio-us 失败 ⇒ 回退本地 TTS）
+    await new Promise((r) => setTimeout(r, 10))
+    assert.ok(sent.some((m) => m.type === 'youdao:fetch' && m.payload?.kind === 'audio-us'))
+    assert.equal(spoke, 1, '有道失败应回退本地朗读一次')
     assert.equal(spokenText, 'hello', '原版自动朗读原文单词')
+    // 美 / 英音标落进单词卡，供用户点播
+    const hosts = [...dom.window.document.querySelectorAll('*')]
+      .map((el) => el.shadowRoot)
+      .filter(Boolean)
+    const cardText = hosts
+      .map((root) => root?.querySelector('.word-dictionary')?.textContent ?? '')
+      .join('\n')
+    assert.ok(cardText.includes('US /həˈloʊ/'), `应展示美音音标：${cardText}`)
+    assert.ok(cardText.includes('UK /həˈləʊ/'), `应展示英音音标：${cardText}`)
   })
 
   it('speakTranslation 里 speechSynthesis 抛错 ⇒ 静默（不冒泡）', () => {

@@ -2907,5 +2907,21 @@
   "ui_5a5a7a89": {
     "message": "refresh page",
     "description": "刷新页面"
+  },
+  "ui_9c2b7e41": {
+    "message": "US",
+    "description": "美"
+  },
+  "ui_9c2b7e42": {
+    "message": "Read aloud (US)",
+    "description": "朗读美音"
+  },
+  "ui_9c2b7e43": {
+    "message": "UK",
+    "description": "英"
+  },
+  "ui_9c2b7e44": {
+    "message": "Read aloud (UK)",
+    "description": "朗读英音"
   }
 }

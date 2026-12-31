@@ -1031,10 +1031,29 @@ async function translateRecord(
   selectionInFlight = false
   updateSelectionRecord(record.id, { structure: 'result', result: parsed })
 
-  // 原版：自动朗读只在开启且 AI 给出了音标时朗读**原文单词**。
+  // 英文单词的美 / 英音标：免费划词已由有道词典返回；AI 服务补一次有道
+  // `jsonapi_s` 查询（通过 background 代理绕过 CORS），让两种服务都能点播。
+  if (record.isWord && isEnglishSingleWord(record.originalText, record.sourceLanguage)) {
+    const phonetics =
+      parsed.us_phonetic || parsed.uk_phonetic
+        ? { us_phonetic: parsed.us_phonetic, uk_phonetic: parsed.uk_phonetic }
+        : await fetchYoudaoPhonetics(record.originalText).catch(() => null)
+    if (phonetics?.us_phonetic || phonetics?.uk_phonetic) {
+      updateSelectionRecord(record.id, {
+        result: {
+          ...parsed,
+          ...(phonetics.us_phonetic ? { us_phonetic: phonetics.us_phonetic } : {}),
+          ...(phonetics.uk_phonetic ? { uk_phonetic: phonetics.uk_phonetic } : {}),
+        },
+      })
+    }
+  }
+
+  // 原版：自动朗读开启且单词有音标时朗读原文单词；英文单词优先有道美音
+  // （原版 `OPe()`/`dIt()`），失败回退本地 TTS。
   const effective = getEffectiveSelectionRule(options.settings)
   if (effective.enableAutoRead && record.isWord && parsed.phonetic) {
-    speakTranslation(record.originalText, record.sourceLanguage || 'auto')
+    void speakEnglishOrDefault(record.originalText, record.sourceLanguage)
   }
 }
 
@@ -1176,14 +1195,14 @@ function buildHooks(services: SelectionServiceItem[]): SelectionUiHooks {
         promptOverride,
       })
     },
-    onSpeak: (text, lang, source) => {
+    onSpeak: (text, lang, source, accent) => {
       const language =
         lang && lang !== 'auto'
           ? lang
           : source === 'original'
             ? 'en'
             : document.documentElement.lang || 'zh-CN'
-      toggleSpeak(text, language)
+      toggleSpeak(text, language, source === 'original' ? accent : undefined)
     },
     onStopSpeak: () => stopSpeaking(),
     onCopy: () => undefined,
@@ -1239,15 +1258,247 @@ function buildHooks(services: SelectionServiceItem[]): SelectionUiHooks {
 /** 朗读缓存（用于 toggle）。 */
 let speakingText: string | null = null
 let activeUtterance: SpeechSynthesisUtterance | null = null
+/** 有道远端音频播放实例（英 / 美音），与本地 TTS 共用互斥与 stopSpeaking。 */
+let activeAudio: HTMLAudioElement | null = null
+let activeAudioUrl: string | null = null
+let speechGeneration = 0
+
+function releaseRemoteAudio(): void {
+  activeAudio?.pause()
+  activeAudio = null
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl)
+    } catch {
+      // ignore
+    }
+    activeAudioUrl = null
+  }
+}
 
 export function stopSpeaking(): void {
+  speechGeneration += 1
   speakingText = null
+  activeUtterance = null
+  releaseRemoteAudio()
+  try {
+    window.speechSynthesis?.cancel()
+  } catch {
+    // ignore
+  }
+}
+
+/** 判断文本是否为英文单词（对齐原版 `OPe()` @content_main.js:3318141 的 YouDao 门槛）。 */
+export function isEnglishSingleWord(text: string, lang?: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return false
+  if (lang && lang !== 'auto' && !/^en(?:[-_]|$)/i.test(lang)) return false
+  const cleaned = trimmed.replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+  if (!/[A-Za-z]/.test(cleaned)) return false
+  const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
+  if (!Segmenter) return /^[A-Za-z][A-Za-z'-]*$/.test(cleaned)
+  try {
+    return (
+      Array.from(new Segmenter('en', { granularity: 'word' }).segment(cleaned)).filter(
+        (s) => s.isWordLike,
+      ).length === 1
+    )
+  } catch {
+    return /^[A-Za-z][A-Za-z'-]*$/.test(cleaned)
+  }
+}
+
+/**
+ * 播放有道公开语音（英音 type=1 / 美音 type=2，原版 `dIt()` @3305170）。
+ * 通过 background 代理绕过目标站 CORS；失败返回 false ⇒ 调用方回退本地 TTS。
+ */
+export async function speakYoudaoWord(
+  text: string,
+  accent: 'us' | 'uk',
+  options: { toggle?: boolean } = {},
+): Promise<boolean> {
+  const trimmed = text.trim()
+  if (!trimmed || !isEnglishSingleWord(trimmed)) return false
+  if (options.toggle && speakingText === trimmed && activeAudio) {
+    stopSpeaking()
+    return true
+  }
+  const generation = ++speechGeneration
+  const response = await deps?.send<{ base64?: string; mimeType?: string }>({
+    type: 'youdao:fetch',
+    payload: { kind: accent === 'uk' ? 'audio-uk' : 'audio-us', text: trimmed },
+  })
+  if (generation !== speechGeneration || !response?.ok || !response.data?.base64) return false
+  try {
+    const binary = atob(response.data.base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+    const blob = new Blob([bytes], { type: response.data.mimeType || 'audio/mpeg' })
+    const url = URL.createObjectURL(blob)
+    const audio = new Audio(url)
+    audio.playbackRate = 0.95
+    audio.onended = () => {
+      if (generation === speechGeneration) {
+        speakingText = null
+        releaseRemoteAudio()
+      }
+    }
+    audio.onerror = () => {
+      if (generation === speechGeneration) {
+        speakingText = null
+        releaseRemoteAudio()
+      }
+    }
+    releaseRemoteAudio()
+    activeAudioUrl = url
+    activeAudio = audio
+    speakingText = trimmed
+    stopSpeakingLocalOnly(generation)
+    await audio.play()
+    return true
+  } catch {
+    if (generation === speechGeneration) releaseRemoteAudio()
+    return false
+  }
+}
+
+function stopSpeakingLocalOnly(generation: number): void {
+  if (generation !== speechGeneration) return
   activeUtterance = null
   try {
     window.speechSynthesis?.cancel()
   } catch {
     // ignore
   }
+}
+
+/** 请求有道美 / 英音标（后台代理）；失败返回 null。 */
+export async function fetchYoudaoPhonetics(
+  text: string,
+): Promise<{ us_phonetic?: string; uk_phonetic?: string } | null> {
+  const trimmed = text.trim()
+  if (!isEnglishSingleWord(trimmed)) return null
+  const response = await deps?.send<{
+    phonetics?: { us_phonetic?: string; uk_phonetic?: string } | null
+  }>({
+    type: 'youdao:fetch',
+    payload: { kind: 'phonetics', text: trimmed },
+  })
+  return response?.ok ? (response.data?.phonetics ?? null) : null
+}
+
+/** 语音条目最小结构（`speechSynthesis.getVoices()` 的返回元素）。 */
+export interface SpeechVoiceLike {
+  lang: string
+  name: string
+  localService?: boolean
+  default?: boolean
+}
+
+/** 按脚本推断朗读语言，避免 `auto` 时英文单词被中文语音念出。 */
+export function inferSpeechLang(text: string, documentLang?: string): string {
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP'
+  if (/[\uac00-\ud7af]/.test(text)) return 'ko-KR'
+  if (/[\u3400-\u9fff]/.test(text)) return 'zh-CN'
+  if (/[\u0400-\u04ff]/.test(text)) return 'ru-RU'
+  if (/[\u0600-\u06ff]/.test(text)) return 'ar-SA'
+  if (/[A-Za-zÀ-ÖØ-öø-ÿ]/.test(text)) return 'en-US'
+  return documentLang || 'en-US'
+}
+
+// 对齐原版 `lIt`/`uIt`（content_main.js:3305954）的**按语言分组**自然声线优先级。
+// ⚠️ 必须按 `lang` 分组：`Eddy`/`Flo`/`Reed` 等在原版只属于 `lIt["en-US"]`，
+//   若对 zh-CN 也套同一张表，会把中文朗读选成 Eddy（中文（中国大陆））等
+//   合成/趣味声线，产生「怪怪的」尾音；中文应按原版 `lIt["zh-CN"]` 优先「语舒/婷婷」。
+const PREFERRED_VOICE_BY_LANG: Record<string, RegExp[]> = {
+  en: [
+    /^Google US English/i,
+    /^Samantha/i,
+    /^Aaron/i,
+    /^Nicky/i,
+    /^Eddy/i,
+    /^Flo/i,
+    /^Junior/i,
+    /^Reed/i,
+    /^Kathy/i,
+    /^Fred$/i,
+  ],
+  zh: [
+    /语舒/i,
+    /婷婷/i,
+    /美嘉/i,
+    /^(Enhanced|Neural|Natural)/i,
+    /^Microsoft (Huihui|Yaoyao|Kangkang)/i,
+  ],
+}
+const PREFERRED_VOICE_GENERIC = [/^Google/i, /^(Enhanced|Neural|Natural)/i]
+const PREFERRED_EN_VOICE = PREFERRED_VOICE_BY_LANG.en
+const PREFERRED_VOICE = [
+  ...PREFERRED_EN_VOICE,
+  ...PREFERRED_VOICE_GENERIC,
+  /^Microsoft (Aria|Guy|Jenny|Sonia|Libby|Ryan|Ava|Allison|Serena|Daniel)/i,
+  /^Alex$/i,
+]
+/** 中文等明确有系统自然声线的语言：选声时排除通用英文优先表。 */
+function preferredVoicesFor(lang: string): RegExp[] {
+  const primary = lang.toLowerCase().replace('_', '-').split('-')[0]
+  return PREFERRED_VOICE_BY_LANG[primary] ?? PREFERRED_VOICE_GENERIC
+}
+const AVOID_VOICE =
+  /\b(compact|novelty|whisper|zarvox|albert|bad news|good news|bubbles|cellos|deranged|grandma|grandpa|jester|organ|rocko|sandy|shelley|superstar|trinoids|wobble|bells|boing)\b/i
+
+/**
+ * 在指定语言里按原版优先级挑声线（对齐原版 `pPe()` @3305954）：
+ * 先按 `lIt[lang]` 精确匹配，再按 `uIt` 通用自然声线，最后返回该语言第一个。
+ */
+function pickOriginalStyleVoice(
+  voices: readonly SpeechVoiceLike[],
+  lang: string,
+): SpeechVoiceLike | null {
+  const wanted = lang.toLowerCase().replace('_', '-')
+  const sameLang = voices.filter((v) => (v.lang || '').toLowerCase().replace('_', '-') === wanted)
+  if (sameLang.length === 0) return null
+  for (const re of preferredVoicesFor(wanted)) {
+    const found = sameLang.find((v) => re.test(v.name || ''))
+    if (found) return found
+  }
+  // 该语言没有明确自然声线时才回退通用英文优先表；中文绝不能落到 Eddy/Flo。
+  if (!PREFERRED_VOICE_BY_LANG[wanted.split('-')[0]]) {
+    for (const re of PREFERRED_VOICE) {
+      const found = sameLang.find((v) => re.test(v.name || ''))
+      if (found) return found
+    }
+  }
+  return sameLang[0]
+}
+
+/** 在同语种语音里优先挑系统自然声线，避开默认压缩/趣味声线。 */
+export function pickSpeechVoice(
+  voices: readonly SpeechVoiceLike[],
+  lang: string,
+): SpeechVoiceLike | null {
+  const wanted = lang.toLowerCase().replace('_', '-')
+  const primary = wanted.split('-')[0]
+  // 原版 pPe 先按精确语言匹配（含自然/系统优先表），严格避免跨语言串音。
+  const exact = pickOriginalStyleVoice(voices, wanted)
+  if (exact) return exact
+  // 无精确语言时（如只请求 en），退回同主语言的自然声线，但避开趣味声线。
+  let best: SpeechVoiceLike | null = null
+  let bestScore = -1
+  for (const voice of voices) {
+    const vl = (voice.lang || '').toLowerCase().replace('_', '-')
+    if (vl.split('-')[0] !== primary) continue
+    let score = 50
+    if (preferredVoicesFor(primary).some((re) => re.test(voice.name || ''))) score += 80
+    if (AVOID_VOICE.test(voice.name || '')) score -= 80
+    if (voice.localService) score += 10
+    if (voice.default) score -= 60
+    if (score > bestScore) {
+      bestScore = score
+      best = voice
+    }
+  }
+  return bestScore >= 0 ? best : null
 }
 
 /**
@@ -1267,11 +1518,23 @@ export function speakTranslation(
       stopSpeaking()
       return
     }
+    const generation = ++speechGeneration
+    releaseRemoteAudio()
     synthesis.cancel?.()
     const utterance = new SpeechSynthesisUtterance(trimmed)
-    utterance.lang = lang && lang !== 'auto' ? lang : document?.documentElement?.lang || 'zh-CN'
+    const wantedLang =
+      lang && lang !== 'auto' ? lang : inferSpeechLang(trimmed, document?.documentElement?.lang)
+    let voice: SpeechVoiceLike | null = null
+    try {
+      voice = pickSpeechVoice(synthesis.getVoices?.() ?? [], wantedLang)
+    } catch {
+      // 语音列表尚未就绪 ⇒ 退回按 lang 由浏览器自行选择
+    }
+    utterance.lang = voice?.lang || wantedLang
+    if (voice) utterance.voice = voice as unknown as SpeechSynthesisVoice
+    utterance.rate = 0.95
     utterance.onend = () => {
-      if (activeUtterance === utterance) {
+      if (generation === speechGeneration && activeUtterance === utterance) {
         activeUtterance = null
         speakingText = null
       }
@@ -1284,7 +1547,25 @@ export function speakTranslation(
   }
 }
 
-function toggleSpeak(text: string, lang: string): void {
+/** 英文单词走有道美音（对齐原版默认），其余 / 失败走本地 TTS。 */
+export async function speakEnglishOrDefault(text: string, lang?: string): Promise<void> {
+  if (isEnglishSingleWord(text, lang) && (await speakYoudaoWord(text, 'us'))) return
+  speakTranslation(text, lang)
+}
+
+function toggleSpeak(text: string, lang: string, accent?: 'us' | 'uk'): void {
+  if (accent) {
+    void speakYoudaoWord(text, accent, { toggle: true }).then((played) => {
+      if (!played) speakTranslation(text, lang, { toggle: true })
+    })
+    return
+  }
+  if (isEnglishSingleWord(text, lang)) {
+    void speakYoudaoWord(text, 'us', { toggle: true }).then((played) => {
+      if (!played) speakTranslation(text, lang, { toggle: true })
+    })
+    return
+  }
   speakTranslation(text, lang, { toggle: true })
 }
 

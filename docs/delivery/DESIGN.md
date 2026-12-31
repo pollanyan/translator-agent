@@ -4387,7 +4387,7 @@ composing / 可编辑（含 Shadow DOM）/ 修饰键规范化 / 100ms 防抖`；
 ### 16.1 UI 文案走 Chrome 扩展 i18n
 
 原插件的 `locales.json`（4.18 MB、22 语言）是第三方素材，按 SPEC §A.1 / §A.5
-**不搬运**；本项目自有的 **713 个文案键**（中 / 英两套 = 1426 条文案）集中在
+**不搬运**；本项目自有的 **717 个文案键**（中 / 英两套 = 1434 条文案）集中在
 `tools/i18n-source.json`。其中 **471 键已与原版 key 精确对上**
 （`data/i18n-key-mapping.json`），其余为我方自有文案。`scripts/sync-locales.mjs --write` 派生 22 份
 `public/_locales/<locale>/messages.json`：
@@ -4981,7 +4981,7 @@ override` 合并。成功/失败反馈走原版 toast 与 `导入失败: 原因`
    站点反馈时按站点补）、`accurateConfigs.glossaryId`（只解析记录，不自动下载/激活远端术语库）、
    `siteParagraphCacheFallback` 元数据与主缓存（缓存值保持译文串、主缓存不迁 IndexedDB，
    `glossaryHash` 入 key 仅列可选低优先）、`buildContainerSelectors` / `skipBuildContainerSelectors`
-   等价豁免、以及有道词典 / 远端 TTS 有意差异（免费划词公开有道补全 + 本地 `speechSynthesis`）。
+   等价豁免、以及 F-385 的有道公开词典 / 语音接入（background 代理绕过 CORS，美音默认、英音点播、本地 `speechSynthesis` 回退）。
 9. **D-241（v0.0.480 · 2026-12-19）：popup 站点精翻预设行按原版 `tpe()` 对齐 + 空行修复**：
    - 根因：`#accurate-preset-row` 带 `hidden`，但 `common.css` 的 `.service-line{display:flex}`
      盖掉 UA `[hidden]{display:none}` ⇒ 未命中站点时渲染出「空 label + ? + 开关」44px 空行
@@ -5391,4 +5391,4 @@ B 段表格必须给出判定列且判定值有实质理由；原版读取必须
 - `tests/background/service-rich-translate.test.ts` 新增 3 例（F-384 续）：
   自定义提供商出厂双语/仅译文都走 HTML 形态、用户关闭富文本则两模式都关、
   目录提供商 deepseek 保持双语关/仅译文开。
-- `npm run check` 3307/3307 全通过。
+- `npm run check` 3312/3312 全通过。

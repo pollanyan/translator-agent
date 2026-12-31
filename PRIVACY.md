@@ -24,6 +24,7 @@ Translation requests are sent to the service you select in the extension:
 - Google Translate (free built-in service)
 - Microsoft Translator (free built-in service)
 - Any custom AI model provider you explicitly configure (for example OpenAI, Claude, Gemini, DeepSeek, or a custom OpenAI-compatible endpoint)
+- Youdao Public Dictionary (`dict.youdao.com`), used only to enrich word definitions, US/UK phonetic transcriptions, and pronunciation audio when you use selection dictionary translation or read a word aloud. Only the selected word is sent; if Youdao is unavailable, pronunciation falls back to your browser's built-in local speech synthesis.
 
 The text you ask to translate is handled by that provider under its own privacy policy. The extension does not send translation requests to any service you have not selected.
 

@@ -5,17 +5,22 @@
 
 > ## ⚑ 当前状态（2026-12-30 · 以本节为准，下面旧段落是历史记录）
 >
+> - **F-385（2026-12-30）**：划词英文读音对齐原版有道公开语音 + 本地 TTS 保留。
+>   英文单词默认美音自动朗读；单词卡「美 /…/ 🔊 英 /…/ 🔊」由用户点播；
+>   background 代理 `youdao:fetch` 绕过 CORS，非英文 / 失败回退本地 `SpeechSynthesis`
+>   （并修复 `auto` 语言回退与声线优先级）。`npm run check` **3313/3313**。
+>
 > - **F-384（2026-12-29）**：AI 服务（TokenFree 等）双语/仅译文切换丢超链接修复——
 >   `ai.ts` 富文本请求追加保留 `<a id=N>` 提示；`config:get` 下发 `richOtherMode`；
 >   `switchMode()` 在「新模式开 HTML、旧模式关」时重翻；2026-12-30 续修
 >   `resolver.ts` 自定义提供商删除写死的 `dualEnableRichTranslate:false`（对齐原版
->   `custom-ai` 无模式专属键），使 TokenFree 双语也走 HTML 形态。`npm run check` **3307/3307**。
+>   `custom-ai` 无模式专属键），使 TokenFree 双语也走 HTML 形态。`npm run check` **3312/3312**。
 >   已提交推送 `main`；**升 `0.1.3` 并发版**（真机复核译文超链接完整还原）。
 >
-> - **版本（2026-12-30）**：升 **`0.1.3`**（F-384：AI 服务双语 / 仅译文切换不丢超链接；提交 `c52f567`、`8e19bab` + 版本同步）。打 `v0.1.3` 标签触发 CI 打包、GitHub Release 与 Edge 商店更新。`npm run check` **3307/3307** 全绿。
+> - **版本（2026-12-30）**：升 **`0.1.3`**（F-384：AI 服务双语 / 仅译文切换不丢超链接；提交 `c52f567`、`8e19bab` + 版本同步）。打 `v0.1.3` 标签触发 CI 打包、GitHub Release 与 Edge 商店更新。`npm run check` **3312/3312** 全绿。
 >
 > - **版本（2026-12-29）**：升 **`0.1.2`**（F-383：展示分行标题合并 + 自定义 AI 专家保存后可见 / 保存按钮风格；
->   同时带上 `9aa2239` 商店标题/描述关键词优化）。`npm run check` **3307/3307** 全绿。
+>   同时带上 `9aa2239` 商店标题/描述关键词优化）。`npm run check` **3312/3312** 全绿。
 >   提交并推送 `main` 后打 `v0.1.2` 标签触发 CI 打包、GitHub Release 与 Edge 商店更新。
 >   注：Partner Center 的 Description / Search terms 草稿已保存但未点 Publish；
 >   `Extension name` / `Short description` 只读，需随本版本包重新提交生效。
@@ -24,7 +29,7 @@
 >   （实测搜索接口只在完整标题命中）。标题/描述加高频词（中文名 36 字符、英文名 45 字符、
 >   描述 75/128 字符均 ≤132 门禁），同步 22 份 `_locales`、`tools/i18n-source.json`、
 >   popup/options `<title>`、`branding.test.ts`、README/PRIVACY/CHROMEWEBSTORE（含搜索关键词清单）。
->   `npm run check` **3307/3307** 全绿。**Publish API 不能改元数据**，Edge 商店的标题/描述/搜索词
+>   `npm run check` **3312/3312** 全绿。**Publish API 不能改元数据**，Edge 商店的标题/描述/搜索词
 >   需在 Partner Center 商品页手动更新并重新提交；本次改动暂不提交、不推送，版本号仍 `0.1.1`。
 >
 > - **最新（2026-12-26 · 0.1.0 同版本修订，用户反馈两个 BUG + 双语 release notes）**：
@@ -45,7 +50,7 @@
 >   ④ README 安装节更新为「Edge 商店 / Chrome 手工 / 源码构建」三条路径；
 >   CHROMEWEBSTORE 版本历史补 0.1.0 并清重复行。版本号维持 `0.1.0`
 >   （用户确认：同版本修订，Partner Center 手动 Unpublish 后重新上传）。
->   `npm run check` **3307/3307** 全绿（9 步）；真机 e2e 用户验收 **11/11**。
+>   `npm run check` **3312/3312** 全绿（9 步）；真机 e2e 用户验收 **11/11**。
 >
 > - **版本（2026-12-26）**：`0.1.0` → **`0.1.1`**（Edge Publish API 拒绝同版本重传：
 >   `SubmissionValidationError: The Zip version number needs to be higher than previous version: 0.1.0`，

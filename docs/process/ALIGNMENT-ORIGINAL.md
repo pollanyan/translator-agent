@@ -7556,7 +7556,7 @@ translator-agent」，没有正式名字）。
 | 项 | 原版 | 本项目 | 原因 |
 |---|---|---|---|
 | 插件外观的**存储位置** | `localStorage["side-panel-theme"]` | 用户设置 `settingsPageTheme` | 放用户设置 ⇒ 跨设备同步 + 进导入/导出（存储位置与原版一致，只是键名不同） |
-| 自动朗读的**实现** | 远端 TTS 服务 | 浏览器内置 `SpeechSynthesis` | 无远端子系统（SPEC §3.2）；语言/音色可能与原版不同 |
+| 自动朗读的**实现** | 有道远端 TTS + WebSpeech 回退（原版 `dIt()`/`fPe()`） | 英文单词经 background 代理播有道 `dictvoice`（`type=2` 美音 / `type=1` 英音），其余 / 失败走本地 `SpeechSynthesis`（F-385） | 对齐原版公开有道语音；保留本地 TTS 兜底，不引入远端子系统 |
 | 划词图标 | mini / logo 两态 | 两态都有，但 `icon` 态用同色圆形占位 | 原插件图标属禁区不搬运 |
 | 输入框翻译 / 圈选翻译 / AI Write / 悬浮球 / 图片漫画 / 视频字幕 / 开发者设置 / 账户同步 | 原版有完整分区 | **不实现** | SPEC §3.2 明确排除（会员 / 其它子系统） |
 | 「插件外观」在原版**不配置导出** | `localStorage` | 进导出 | 与上一条同源的有意取舍 |
@@ -29598,7 +29598,7 @@ Google / 微软正常；先仅译文再切双语正常，先双语则丢失且�
 - `tests/background/service-rich-translate.test.ts` 新增 3 例（F-384 续）：
   自定义提供商出厂双语/仅译文都走 HTML 形态；用户关闭富文本则两模式都关；
   目录提供商 deepseek 保持双语关/仅译文开。
-- `npm run check` **3307/3307** 全通过。
+- `npm run check` **3313/3313** 全通过。
 
 ## F-383 · 展示分行标题合并 + 自定义 AI 专家保存后不展示与按钮风格（2026-12-29）
 
@@ -33359,3 +33359,29 @@ UI 与相关逻辑，列出并整改所有同类问题。
   临时移走 `recovery-v1.36.5-unpack/` 后 `npm run build` / `npm run check` 仍通过。
 - **文档与版本**：CHANGELOG 0.0.488、CONTRIBUTING、README、CLAUDE.md、docs/INDEX、SPEC、DESIGN、
   HANDOFF 顶部；版本 **0.0.488**。
+
+## F-385 · 划词英文单词接入有道公开词典 / 语音（2026-12-30）
+
+用户反馈英文朗读「每个单词都带尾音 s」：本机 Edge 按原版 `lIt` 同分选声时命中
+`Eddy (英语（美国）)` 而非 `Samantha`，且旧实现 `auto` 回退到页面 `document.lang`
+（中文页英文词被中文语音念）。先修本地选声（原版 `pPe()` @content_main.js:3305954
+优先级表 + 按文字脚本推断语言），再按用户要求接入原版同源的有道公开语音。
+
+- 原版依据：`dIt()` @content_main.js:3305170（`dict.youdao.com/dictvoice?audio=...&type=2`
+  美音、`responseType:"base64"` → `new Audio()`，失败回退 `fPe()` WebSpeech）；
+  `OPe()` @3318141（英文 + `Intl.Segmenter` 恰好 1 词走 YouDao）；
+  `wPe()`/`fIt()` @3312634（`jsonapi_s` POST 取 `usphone`；实测 `ukphone` 与
+  `type=1` 英音、`type=2` 美音一起提供）。
+- 我方实现：
+  - `src/background/services/free-dictionary.ts` 提取 `us_phonetic`/`uk_phonetic`；
+  - 新增 `youdao:fetch` 消息（`src/shared/protocol/index.ts`）+ background 代理
+    （英文单词白名单、`jsonapi_s` / `dictvoice` 白名单、3s 超时），绕过内容脚本 CORS；
+  - `src/content/selection/index.ts`：`speakYoudaoWord()` 用 Blob + `Audio` 播放，
+    自动朗读对英文单词优先有道美音；`speakTranslation()` 保留本地 TTS（修语言回退 +
+    原版自然声线优先级）作非英文/词组/失败回退；
+  - `src/content/selection/ui.ts` 单词卡按用户图样展示「美 /…/ 🔊  英 /…/ 🔊」，
+    由用户主动点击口音按钮；`PRIVACY.md` 披露有道公开词典/语音第三方。
+- 中文选声同步按 `lIt["zh-CN"]` 分组（`语舒`/`婷婷` 优先），避免英文 `lIt["en-US"]` 的
+  `Eddy`/`Flo`/`Reed` 误配到 `zh-CN` 合成声线（用户反馈中文读音古怪）。
+- `npm run check` **3313/3313** 全通过（新增 6 条单测：US/UK 音标、代理 type=1/2、
+  有道失败回退本地 TTS、自然声线优先级）。
